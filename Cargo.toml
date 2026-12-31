@@ -3,6 +3,10 @@ name = "ruqam-eye-map"
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+authors = [
+    "Dr Mohammed Almahdi Hussein <ruqamsoft@gmail.com>",
+    "Ruqam Software Solutions Company",
+]
 description = "The project eye for AI coding agents: a persistent, always-fresh code map served from a zero-token background daemon."
 repository = "https://github.com/hamode2020/ruqam-eye-map"
 default-run = "ruqam-eye-map"
