@@ -175,9 +175,7 @@ fn expand(spec: &str, base: &Path, home: &Path) -> PathBuf {
 }
 
 fn detected(def: &AgentDef, home: &Path) -> bool {
-    def.detect
-        .iter()
-        .any(|p| expand(p, home, home).exists())
+    def.detect.iter().any(|p| expand(p, home, home).exists())
 }
 
 /// Build the list of writes `setup` would perform. Pure: nothing is touched.
@@ -238,7 +236,8 @@ pub fn plan(
                 agent: def.name,
                 label: "rules",
                 path: target,
-                detail: "write the marked eye rule block (idempotent; replaces our own block)".into(),
+                detail: "write the marked eye rule block (idempotent; replaces our own block)"
+                    .into(),
                 kind: OpKind::Rules { mdc: def.mdc },
             });
         }
@@ -431,7 +430,8 @@ fn remove_mcp(path: &Path, kind: McpKind) -> Result<String> {
 fn install_rules(path: &Path, body: &str, mdc: bool) -> Result<String> {
     let mut text = fs::read_to_string(path).unwrap_or_default();
     if mdc && !text.starts_with("---") {
-        let front = "---\ndescription: ruqam-eye-map project eye\nglobs: \nalwaysApply: true\n---\n\n";
+        let front =
+            "---\ndescription: ruqam-eye-map project eye\nglobs: \nalwaysApply: true\n---\n\n";
         text = format!("{front}{text}");
     }
     let block = format!("{BLOCK_START}\n{}\n{BLOCK_END}", body.trim_end());
@@ -478,9 +478,7 @@ fn is_our_hook(entry: &Value) -> bool {
 fn install_hook(path: &Path, exe: &str) -> Result<String> {
     let mut root = read_json_object(path)?;
     let obj = root.as_object_mut().expect("object checked");
-    let hooks = obj
-        .entry("hooks".to_string())
-        .or_insert_with(|| json!({}));
+    let hooks = obj.entry("hooks".to_string()).or_insert_with(|| json!({}));
     let Some(hooks_obj) = hooks.as_object_mut() else {
         bail!("`hooks` in {} is not an object", path.display());
     };
@@ -585,25 +583,40 @@ mod tests {
         let (home, project) = temp_home("roundtrip");
         fs::create_dir_all(home.join(".claude")).unwrap();
         fs::write(home.join(".claude.json"), "{\"theme\":\"dark\"}\n").unwrap();
-        fs::write(home.join(".claude/CLAUDE.md"), "# Personal notes\n\nKeep me.\n").unwrap();
+        fs::write(
+            home.join(".claude/CLAUDE.md"),
+            "# Personal notes\n\nKeep me.\n",
+        )
+        .unwrap();
         let exe = Path::new("C:/tools/ruqam-eye-map.exe");
 
         let ops = plan(&project, &home, Scope::Global, Some("claude"), false, true);
-        assert!(ops.len() >= 3, "expected mcp + rules + hook, got {}", ops.len());
+        assert!(
+            ops.len() >= 3,
+            "expected mcp + rules + hook, got {}",
+            ops.len()
+        );
         // Dry planning writes nothing.
-        assert!(!fs::read_to_string(home.join(".claude.json")).unwrap().contains("mcpServers"));
+        assert!(!fs::read_to_string(home.join(".claude.json"))
+            .unwrap()
+            .contains("mcpServers"));
 
         let results = apply(&ops, exe);
         assert!(results.iter().all(|(_, r)| r.is_ok()), "{results:?}");
-        let cfg: Value = serde_json::from_str(&fs::read_to_string(home.join(".claude.json")).unwrap()).unwrap();
+        let cfg: Value =
+            serde_json::from_str(&fs::read_to_string(home.join(".claude.json")).unwrap()).unwrap();
         assert_eq!(cfg["theme"], "dark");
-        assert_eq!(cfg["mcpServers"][SERVER_NAME]["command"], "C:/tools/ruqam-eye-map.exe");
+        assert_eq!(
+            cfg["mcpServers"][SERVER_NAME]["command"],
+            "C:/tools/ruqam-eye-map.exe"
+        );
         assert_eq!(cfg["mcpServers"][SERVER_NAME]["args"][0], "mcp");
         let rules = fs::read_to_string(home.join(".claude/CLAUDE.md")).unwrap();
         assert!(rules.contains("Keep me."));
         assert_eq!(rules.matches(BLOCK_START).count(), 1);
         let settings: Value =
-            serde_json::from_str(&fs::read_to_string(home.join(".claude/settings.json")).unwrap()).unwrap();
+            serde_json::from_str(&fs::read_to_string(home.join(".claude/settings.json")).unwrap())
+                .unwrap();
         assert_eq!(settings["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
         assert!(home.join(".claude.json.ruqam-eye-map.bak").exists());
 
@@ -613,21 +626,27 @@ mod tests {
         let rules = fs::read_to_string(home.join(".claude/CLAUDE.md")).unwrap();
         assert_eq!(rules.matches(BLOCK_START).count(), 1);
         let settings: Value =
-            serde_json::from_str(&fs::read_to_string(home.join(".claude/settings.json")).unwrap()).unwrap();
+            serde_json::from_str(&fs::read_to_string(home.join(".claude/settings.json")).unwrap())
+                .unwrap();
         assert_eq!(settings["hooks"]["PreToolUse"].as_array().unwrap().len(), 1);
 
         // Remove everything we added; user data stays.
         let results = remove(&ops);
         assert!(results.iter().all(|(_, r)| r.is_ok()), "{results:?}");
-        let cfg: Value = serde_json::from_str(&fs::read_to_string(home.join(".claude.json")).unwrap()).unwrap();
+        let cfg: Value =
+            serde_json::from_str(&fs::read_to_string(home.join(".claude.json")).unwrap()).unwrap();
         assert_eq!(cfg["theme"], "dark");
         assert!(cfg["mcpServers"].get(SERVER_NAME).is_none());
         let rules = fs::read_to_string(home.join(".claude/CLAUDE.md")).unwrap();
         assert!(rules.contains("Keep me."));
         assert!(!rules.contains(BLOCK_START));
         let settings: Value =
-            serde_json::from_str(&fs::read_to_string(home.join(".claude/settings.json")).unwrap()).unwrap();
-        assert!(settings["hooks"]["PreToolUse"].as_array().unwrap().is_empty());
+            serde_json::from_str(&fs::read_to_string(home.join(".claude/settings.json")).unwrap())
+                .unwrap();
+        assert!(settings["hooks"]["PreToolUse"]
+            .as_array()
+            .unwrap()
+            .is_empty());
         let _ = fs::remove_dir_all(home.parent().unwrap());
     }
 
@@ -643,7 +662,10 @@ mod tests {
         install_mcp(&toml_path, McpKind::CodexToml, exe).unwrap();
         let toml = fs::read_to_string(&toml_path).unwrap();
         assert_eq!(toml.matches("[mcp_servers.ruqam-eye-map]").count(), 1);
-        assert!(toml.contains("command = \"C:\\\\tools\\\\ruqam-eye-map.exe\""), "{toml}");
+        assert!(
+            toml.contains("command = \"C:\\\\tools\\\\ruqam-eye-map.exe\""),
+            "{toml}"
+        );
         remove_mcp(&toml_path, McpKind::CodexToml).unwrap();
         assert!(fs::read_to_string(&toml_path).unwrap().trim().is_empty());
 
@@ -701,7 +723,10 @@ mod tests {
         assert!(!agents.contains(&"generic"));
 
         let ops = plan(&project, &home, Scope::Project, None, false, false);
-        let agents_md = ops.iter().filter(|o| o.path == project.join("AGENTS.md")).count();
+        let agents_md = ops
+            .iter()
+            .filter(|o| o.path == project.join("AGENTS.md"))
+            .count();
         assert_eq!(agents_md, 1, "AGENTS.md must be planned once: {ops:?}");
         let _ = fs::remove_dir_all(home.parent().unwrap());
     }

@@ -2,7 +2,8 @@
 
 use crate::lang::{detect_lang, parse_source};
 use crate::model::{
-    FileInfo, IndexState, CACHE_DIR, DAEMON_FILE, LOCK_FILE, LOG_FILE, SCHEMA_VERSION, SNAPSHOT_FILE,
+    FileInfo, IndexState, CACHE_DIR, DAEMON_FILE, LOCK_FILE, LOG_FILE, SCHEMA_VERSION,
+    SNAPSHOT_FILE,
 };
 use anyhow::{Context, Result};
 use std::collections::HashSet;
@@ -253,7 +254,11 @@ mod tests {
         fs::create_dir_all(root.join(".ruqam-eye-map")).expect("mkdir");
         fs::write(root.join("src/main.py"), "def main():\n    pass\n").expect("write");
         fs::write(root.join("node_modules/pkg/index.js"), "function x() {}\n").expect("write");
-        fs::write(root.join(".ruqam-eye-map/hidden.py"), "def hidden(): pass\n").expect("write");
+        fs::write(
+            root.join(".ruqam-eye-map/hidden.py"),
+            "def hidden(): pass\n",
+        )
+        .expect("write");
         let files = scan_supported_files(&root);
         let rels: Vec<&str> = files.iter().map(|(r, _)| r.as_str()).collect();
         assert_eq!(rels, vec!["src/main.py"]);
@@ -274,13 +279,19 @@ mod tests {
         assert_eq!(state.generation, 1);
 
         // Same size and (on fast filesystems possibly) same mtime: force a change.
-        fs::write(root.join("a.py"), "def two():\n    pass\ndef three():\n    pass\n")
-            .expect("write");
+        fs::write(
+            root.join("a.py"),
+            "def two():\n    pass\ndef three():\n    pass\n",
+        )
+        .expect("write");
         fs::write(root.join("b.rs"), "fn main() {}\n").expect("write");
         let r3 = reconcile(&root, &mut state);
         assert!(r3.added == 1 && r3.changed == 1, "{r3:?}");
         assert_eq!(state.files.len(), 2);
-        assert!(state.files["a.py"].symbols.iter().any(|s| s.name == "three"));
+        assert!(state.files["a.py"]
+            .symbols
+            .iter()
+            .any(|s| s.name == "three"));
 
         fs::remove_file(root.join("a.py")).expect("remove");
         let r4 = reconcile(&root, &mut state);

@@ -46,8 +46,13 @@ enum Cmd {
         #[arg(long)]
         limit: Option<usize>,
     },
-    /// Every occurrence of a name (whole-word name match; labelled heuristic)
-    Refs { name: String },
+    /// Every occurrence of a name with provenance tiers (decl/same-file/import/inferred/ambiguous)
+    Refs {
+        name: String,
+        /// Ask the local language server for exact references (optional, timeout-bounded)
+        #[arg(long)]
+        lsp: bool,
+    },
     /// Exact source of one symbol or line range
     Slice {
         file: String,
@@ -60,8 +65,13 @@ enum Cmd {
     },
     /// Source lines of a file range, e.g. 10-40
     File { file: String, range: String },
-    /// References to a name grouped by file
-    Impact { name: String },
+    /// References to a name grouped by file, with provenance tiers
+    Impact {
+        name: String,
+        /// Ask the local language server for exact references (optional, timeout-bounded)
+        #[arg(long)]
+        lsp: bool,
+    },
     /// Daemon and index status
     Status,
     /// Stop the watcher for this project
@@ -151,7 +161,13 @@ fn resolve_root(arg: &Option<PathBuf>) -> Result<PathBuf> {
 fn print_plan(title: &str, ops: &[setup::Op]) {
     println!("{title}");
     for op in ops {
-        println!("  [{}] {:<8} {}  — {}", op.agent, op.label, op.path.display(), op.detail);
+        println!(
+            "  [{}] {:<8} {}  — {}",
+            op.agent,
+            op.label,
+            op.path.display(),
+            op.detail
+        );
     }
 }
 
@@ -178,7 +194,11 @@ fn run(cli: Cli) -> Result<()> {
             dry_run,
             yes,
         } => {
-            let scope = if project { Scope::Project } else { Scope::Global };
+            let scope = if project {
+                Scope::Project
+            } else {
+                Scope::Global
+            };
             let project_root = if project {
                 resolve_root(&cli.root)?
             } else {
@@ -235,7 +255,11 @@ fn run(cli: Cli) -> Result<()> {
             dry_run,
             yes,
         } => {
-            let scope = if project { Scope::Project } else { Scope::Global };
+            let scope = if project {
+                Scope::Project
+            } else {
+                Scope::Global
+            };
             let project_root = if project {
                 resolve_root(&cli.root)?
             } else {
@@ -291,7 +315,7 @@ fn run(cli: Cli) -> Result<()> {
                 Cmd::Map { budget } => Query::Map { budget },
                 Cmd::Outline { file } => Query::Outline { file },
                 Cmd::Find { pattern, limit } => Query::Find { pattern, limit },
-                Cmd::Refs { name } => Query::Refs { name },
+                Cmd::Refs { name, lsp } => Query::Refs { name, lsp },
                 Cmd::Slice {
                     file,
                     symbol,
@@ -316,7 +340,7 @@ fn run(cli: Cli) -> Result<()> {
                         end: parse(b, "end line")?,
                     }
                 }
-                Cmd::Impact { name } => Query::Impact { name },
+                Cmd::Impact { name, lsp } => Query::Impact { name, lsp },
                 Cmd::Status => Query::Status,
                 _ => unreachable!("handled above"),
             };

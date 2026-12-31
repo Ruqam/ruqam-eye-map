@@ -174,7 +174,10 @@ pub fn ensure_daemon(root_in: &Path, exe: &Path, quiet: bool) -> Result<String> 
             let _ = write!(f, "{}", std::process::id());
         }
         // Clean oversized logs on a fresh daemon start.
-        if fs::metadata(log_path(&root)).map(|m| m.len() > 1_500_000).unwrap_or(false) {
+        if fs::metadata(log_path(&root))
+            .map(|m| m.len() > 1_500_000)
+            .unwrap_or(false)
+        {
             let _ = fs::remove_file(log_path(&root));
         }
         let mut cmd = Command::new(exe);
@@ -197,9 +200,9 @@ pub fn ensure_daemon(root_in: &Path, exe: &Path, quiet: bool) -> Result<String> 
             // handles first so the daemon cannot hold anyone's pipe open.
             disinherit_std_handles();
         }
-        let spawned = cmd.spawn().with_context(|| {
-            format!("failed to start daemon executable {}", exe.display())
-        });
+        let spawned = cmd
+            .spawn()
+            .with_context(|| format!("failed to start daemon executable {}", exe.display()));
         if let Err(e) = spawned {
             let _ = fs::remove_file(&lock);
             return Err(e);
@@ -315,15 +318,7 @@ fn handle_client(
     } else {
         render(root, state, &req.query, req.json || json_default)
     };
-    if write_response(
-        &mut stream,
-        &Response {
-            ok: true,
-            text,
-        },
-    )
-    .is_err()
-    {
+    if write_response(&mut stream, &Response { ok: true, text }).is_err() {
         // Client went away; nothing else to do.
     }
     if is_stop {
@@ -359,18 +354,11 @@ pub fn run_daemon(root_in: PathBuf) -> Result<()> {
         .local_addr()
         .context("read listener address")?
         .port();
-    let token = blake3::hash(
-        format!(
-            "{}-{}-{}",
-            std::process::id(),
-            now_ms(),
-            root.display()
-        )
-        .as_bytes(),
-    )
-    .to_hex()
-    .to_string()[..32]
-        .to_string();
+    let token =
+        blake3::hash(format!("{}-{}-{}", std::process::id(), now_ms(), root.display()).as_bytes())
+            .to_hex()
+            .to_string()[..32]
+            .to_string();
     let info = DaemonInfo {
         port,
         token: token.clone(),
@@ -387,20 +375,22 @@ pub fn run_daemon(root_in: PathBuf) -> Result<()> {
     let dirty = Arc::new(AtomicBool::new(false));
     let dirty_cb = Arc::clone(&dirty);
     let cache = cache_dir(&root);
-    let watcher_res = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
-        match res {
+    let watcher_res =
+        notify::recommended_watcher(move |res: notify::Result<notify::Event>| match res {
             Ok(event) => {
                 if event.paths.iter().any(|p| !p.starts_with(&cache)) {
                     dirty_cb.store(true, Ordering::SeqCst);
                 }
             }
             Err(_) => dirty_cb.store(true, Ordering::SeqCst),
-        }
-    });
+        });
     let mut watcher = match watcher_res {
         Ok(w) => Some(w),
         Err(e) => {
-            log_line(&root, &format!("watcher unavailable (queries still sync): {e}"));
+            log_line(
+                &root,
+                &format!("watcher unavailable (queries still sync): {e}"),
+            );
             None
         }
     };
@@ -424,7 +414,9 @@ pub fn run_daemon(root_in: PathBuf) -> Result<()> {
             first.total() == 0
         ),
     );
-    listener.set_nonblocking(true).context("set listener nonblocking")?;
+    listener
+        .set_nonblocking(true)
+        .context("set listener nonblocking")?;
 
     let idle_secs: u64 = std::env::var("RUQAM_EYE_MAP_IDLE_SECS")
         .ok()

@@ -27,6 +27,8 @@ pub enum Query {
     },
     Refs {
         name: String,
+        #[serde(default)]
+        lsp: bool,
     },
     Slice {
         file: String,
@@ -44,6 +46,8 @@ pub enum Query {
     },
     Impact {
         name: String,
+        #[serde(default)]
+        lsp: bool,
     },
     Stop,
 }
@@ -149,11 +153,17 @@ pub fn parse_command(input: &str) -> Result<Query, String> {
             Ok(Query::Find { pattern, limit })
         }
         "refs" | "r" => pos(0)
-            .map(|name| Query::Refs { name })
-            .ok_or_else(|| "usage: refs <symbol>".into()),
+            .map(|name| Query::Refs {
+                name,
+                lsp: args.iter().any(|a| a == "--lsp"),
+            })
+            .ok_or_else(|| "usage: refs <symbol> [--lsp]".into()),
         "impact" | "i" => pos(0)
-            .map(|name| Query::Impact { name })
-            .ok_or_else(|| "usage: impact <symbol>".into()),
+            .map(|name| Query::Impact {
+                name,
+                lsp: args.iter().any(|a| a == "--lsp"),
+            })
+            .ok_or_else(|| "usage: impact <symbol> [--lsp]".into()),
         "slice" | "s" => {
             let file = pos(0).ok_or_else(|| "usage: slice <file> --symbol <name> | slice <file> <start>-<end>".to_string())?;
             let mut symbol = None;
@@ -210,14 +220,54 @@ mod tests {
 
     #[test]
     fn parses_map_with_budget() {
-        assert_eq!(parse_command("map --budget 900"), Ok(Query::Map { budget: 900 }));
-        assert_eq!(parse_command("map"), Ok(Query::Map { budget: DEFAULT_MAP_BUDGET }));
+        assert_eq!(
+            parse_command("map --budget 900"),
+            Ok(Query::Map { budget: 900 })
+        );
+        assert_eq!(
+            parse_command("map"),
+            Ok(Query::Map {
+                budget: DEFAULT_MAP_BUDGET
+            })
+        );
+    }
+
+    #[test]
+    fn parses_lsp_flag_on_refs_and_impact() {
+        assert_eq!(
+            parse_command("refs start --lsp"),
+            Ok(Query::Refs {
+                name: "start".into(),
+                lsp: true
+            })
+        );
+        assert_eq!(
+            parse_command("impact start"),
+            Ok(Query::Impact {
+                name: "start".into(),
+                lsp: false
+            })
+        );
+        let legacy: Query =
+            serde_json::from_str(r#"{"kind":"refs","name":"x"}"#).expect("legacy json");
+        assert_eq!(
+            legacy,
+            Query::Refs {
+                name: "x".into(),
+                lsp: false
+            }
+        );
     }
 
     #[test]
     fn parses_quoted_arguments() {
         let q = parse_command("outline \"my dir/a b.py\"").expect("parse");
-        assert_eq!(q, Query::Outline { file: "my dir/a b.py".into() });
+        assert_eq!(
+            q,
+            Query::Outline {
+                file: "my dir/a b.py".into()
+            }
+        );
     }
 
     #[test]
@@ -225,10 +275,22 @@ mod tests {
         let q = parse_command("slice src/a.rs --symbol run").expect("parse");
         assert_eq!(
             q,
-            Query::Slice { file: "src/a.rs".into(), symbol: Some("run".into()), start: None, end: None }
+            Query::Slice {
+                file: "src/a.rs".into(),
+                symbol: Some("run".into()),
+                start: None,
+                end: None
+            }
         );
         let q = parse_command("file src/a.rs 10-20").expect("parse");
-        assert_eq!(q, Query::File { file: "src/a.rs".into(), start: 10, end: 20 });
+        assert_eq!(
+            q,
+            Query::File {
+                file: "src/a.rs".into(),
+                start: 10,
+                end: 20
+            }
+        );
         assert!(parse_command("nope").is_err());
     }
 }

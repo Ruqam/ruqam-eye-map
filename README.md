@@ -57,8 +57,9 @@ ruqam-eye-map map              # whole-project map (6 KB budget by default, ≈1
 ruqam-eye-map outline src/main.rs
 ruqam-eye-map find parse_cfg
 ruqam-eye-map slice src/main.rs --symbol parse_cfg
-ruqam-eye-map refs parse_cfg
+ruqam-eye-map refs parse_cfg            # tiers: [decl] [same-file] [import] [inferred] [ambiguous]
 ruqam-eye-map impact parse_cfg
+ruqam-eye-map refs parse_cfg --lsp      # optional: exact references from a local language server
 ```
 
 `ruqam-eye-map run "map --budget 900"` runs the same compact command strings the MCP tool accepts.
@@ -99,8 +100,9 @@ eye("map")                                 → project map: languages, commands,
 eye("outline src/app.py")                  → symbols with exact line ranges
 eye("find Store")                          → symbol search
 eye("slice src/app.py --symbol Store")     → exact source of one symbol
-eye("refs Store")                          → every occurrence (whole-word, labelled heuristic)
-eye("impact Store")                        → references grouped by file
+eye("refs Store")                          → every occurrence with a provenance tier
+eye("impact Store")                        → references grouped by file with tiers
+eye("refs Store --lsp")                    → optional exact references from a local language server
 eye("status")                              → daemon and index status
 ```
 
@@ -115,16 +117,44 @@ projects that never started the eye, and `RUQAM_EYE_GUARD=0` disables it entirel
 
 The tool is honest about the ceiling of syntax-level analysis:
 
-| Level | Tag | Status in v0.1 |
+| Level | Tag | Status in v0.2 |
 |---|---|---|
 | Symbols, kinds, exact line ranges from tree-sitter grammars | syntax | **exact** — 14 languages + markdown headings |
-| Every whole-word occurrence of a name, grouped by file | candidate | implemented; `refs`/`impact` print that they are a name-match heuristic |
-| Import / type-directed resolution | inferred | planned — edges will carry a provenance tag |
-| Optional local language server tier | exact | planned — on demand, timeout-bounded, cached |
+| Definition site, same-file uses, import-linked files | linked | implemented — `refs`/`impact` tag each hit `[decl]`, `[same-file]` or `[import]` |
+| Name match with one definition / several definitions and no import link | candidate | implemented — tagged `[inferred]` / `[ambiguous]` (name-match only) |
+| Optional local language server tier (`--lsp`) | lsp | implemented — opt-in, timeout-bounded, cached per generation, falls back with a note |
+
+**Reference tiers.** `refs` and `impact` parse import statements per language and resolve them to
+indexed files:
+
+- Python: `from pkg.mod import name [as alias]`, `import pkg.mod`, relative imports, wildcards.
+- JavaScript / TypeScript: `import { a, b as c } from './x'`, default, namespace and side-effect
+  forms, extension and `/index` resolution.
+- Rust: `use crate::…`, `use super::…`, `use self::…`, brace groups, globs, `as` aliases.
+- Go: quoted import paths matched to package directories.
+- C / C++: `#include "header"` resolved relative to the file, the project root, or by suffix.
+- Java: type imports, static imports, wildcard package imports.
+- C#: `using` namespace directives matched to file names or symbol parents.
+
+A hit is `[decl]` at the definition site, `[same-file]` when the file defines that name,
+`[import]` when an import statement of the file resolves to a defining file, and otherwise
+`[inferred]` (one definition file) or `[ambiguous]` (several). The first three are linked by
+syntax; the last two are explicitly name-match candidates and should be verified with `slice`.
+
+**Exact tier (`--lsp`).** `refs <name> --lsp` / `impact <name> --lsp` start a local language server
+for the definition's language, open the definition file, ask for `textDocument/references`, and
+report exact locations. Defaults: `rust-analyzer`, `pyright-langserver --stdio`,
+`typescript-language-server --stdio`, `gopls`, `clangd`, `jdtls`, `csharp-ls`,
+`lua-language-server`, `bash-language-server start`. Override per language with
+`RUQAM_EYE_LSP_<LANG>` (for example `RUQAM_EYE_LSP_RUST="rust-analyzer"`); quote paths with
+spaces. `RUQAM_EYE_LSP_TIMEOUT_MS` bounds a request (default 20000). Results are cached per index
+generation. If the server is missing or times out, the answer falls back to the syntax tiers and
+says so in a note.
 
 Not covered: Luau, shaders, Godot `.tscn`, Unreal macros; dynamic dispatch, reflection, generated
 or minified files; files over 1 MB; projects over 20,000 supported files. Binary and dependency
-folders (`node_modules`, `target`, `dist`, `build`, `venv`, `.git`, …) are skipped.
+folders (`node_modules`, `target`, `dist`, `build`, `venv`, `.git`, …) are skipped. Import
+resolution is syntax-level, not a type checker; type-directed binding stays on the roadmap.
 
 ## Privacy and footprint
 
@@ -144,6 +174,8 @@ folders (`node_modules`, `target`, `dist`, `build`, `venv`, `.git`, …) are ski
 | `RUQAM_EYE_ROOT` | Default project root when `--root` is not given |
 | `RUQAM_EYE_IDLE_SECS` | Daemon idle timeout (default `1800`, minimum 3) |
 | `RUQAM_EYE_GUARD` | `0` disables the Claude Code guard hook |
+| `RUQAM_EYE_LSP_<LANG>` | Language server command for `--lsp` (e.g. `RUQAM_EYE_LSP_RUST="rust-analyzer"`) |
+| `RUQAM_EYE_LSP_TIMEOUT_MS` | Timeout for an `--lsp` request (default `20000`, clamped 1–120 s) |
 
 ## Repository layout
 
@@ -156,6 +188,8 @@ src/
   index.rs     scanning, incremental reconcile, atomic cache writes
   daemon.rs    per-project daemon: loopback TCP + token auth, watcher, read-your-writes barrier
   query.rs     compact renderers for every query and the JSON variants
+  resolve.rs   syntax-level reference tiers: import parsing + module resolution per language
+  lsp.rs       optional local language-server tier (`--lsp`): JSON-RPC over stdio, timeout, cache
   proto.rs     request/response types and the compact command parser
   commands.rs  shared compact-command dispatcher
   mcp.rs       MCP stdio server (one `eye` tool)
@@ -177,11 +211,11 @@ cargo build --release
 
 ## Roadmap
 
-- Import and type-directed reference resolution with explicit provenance tags (`exact`, `import`,
-  `inferred`, `ambiguous`).
-- Optional on-demand language-server tier for exact references and renames, cached per generation.
+- Type-directed binding on top of the syntax-level import tiers (method calls on inferred types,
+  re-exports, workspace-aware module graphs).
 - Incremental tree-sitter re-parsing (`tree.edit`) and a compact binary index format.
 - Per-agent hook adapters for harnesses beyond Claude Code.
+- Persistent language-server pool (servers are currently started per cached request).
 
 ## License
 

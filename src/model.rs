@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-pub const SCHEMA_VERSION: u32 = 1;
+pub const SCHEMA_VERSION: u32 = 2;
 pub const CACHE_DIR: &str = ".ruqam-eye-map";
 pub const DAEMON_FILE: &str = "daemon.json";
 pub const SNAPSHOT_FILE: &str = "index.json";

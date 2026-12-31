@@ -14,7 +14,10 @@ use std::path::PathBuf;
 const GUARDED_TOOLS: &[&str] = &["Read", "Grep", "Glob", "LS", "NotebookRead"];
 
 pub fn guard(agent: &str) -> i32 {
-    if std::env::var("RUQAM_EYE_GUARD").map(|v| v == "0").unwrap_or(false) {
+    if std::env::var("RUQAM_EYE_GUARD")
+        .map(|v| v == "0")
+        .unwrap_or(false)
+    {
         return 0;
     }
     let mut input = String::new();

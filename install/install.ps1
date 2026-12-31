@@ -3,7 +3,7 @@
   Downloads a prebuilt ruqam-eye-map binary for Windows from GitHub Releases.
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File install.ps1
-  powershell -ExecutionPolicy Bypass -File install.ps1 -Repo owner/name -Version v0.1.0
+  powershell -ExecutionPolicy Bypass -File install.ps1 -Repo owner/name -Version v0.2.0
 #>
 param(
     [string]$Repo = "hamode2020/ruqam-eye-map",

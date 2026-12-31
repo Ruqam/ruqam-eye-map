@@ -38,7 +38,10 @@ fn run(root: &Path, args: &[&str]) -> (bool, String, String) {
 
 fn expect_ok(root: &Path, args: &[&str]) -> String {
     let (ok, stdout, stderr) = run(root, args);
-    assert!(ok, "command {args:?} failed\nstdout: {stdout}\nstderr: {stderr}");
+    assert!(
+        ok,
+        "command {args:?} failed\nstdout: {stdout}\nstderr: {stderr}"
+    );
     stdout
 }
 
@@ -66,22 +69,30 @@ fn ensure_queries_and_read_your_writes() {
     assert!(map.contains("main.py"), "map: {map}");
 
     let found = expect_ok(&root, &["find", "alpha"]);
-    assert!(found.contains("src/main.py:1") && found.contains("def alpha"), "find: {found}");
+    assert!(
+        found.contains("src/main.py:1") && found.contains("def alpha"),
+        "find: {found}"
+    );
 
     let outline = expect_ok(&root, &["outline", "src/main.py"]);
-    assert!(outline.contains("1-2") && outline.contains("alpha"), "outline: {outline}");
+    assert!(
+        outline.contains("1-2") && outline.contains("alpha"),
+        "outline: {outline}"
+    );
 
     let slice = expect_ok(&root, &["slice", "src/main.py", "--symbol", "alpha"]);
-    assert!(slice.contains("def alpha():") && slice.contains("return 1"), "slice: {slice}");
+    assert!(
+        slice.contains("def alpha():") && slice.contains("return 1"),
+        "slice: {slice}"
+    );
 
     // Read-your-writes barrier: no sleeps between the change and the query.
-    fs::write(
-        root.join("src/lib.py"),
-        "def beta():\n    return alpha()\n",
-    )
-    .unwrap();
+    fs::write(root.join("src/lib.py"), "def beta():\n    return alpha()\n").unwrap();
     let found = expect_ok(&root, &["find", "beta"]);
-    assert!(found.contains("src/lib.py:1") && found.contains("def beta"), "new file not seen: {found}");
+    assert!(
+        found.contains("src/lib.py:1") && found.contains("def beta"),
+        "new file not seen: {found}"
+    );
 
     fs::write(root.join("src/main.py"), "def gamma():\n    return 2\n").unwrap();
     let found = expect_ok(&root, &["find", "gamma"]);
@@ -92,7 +103,10 @@ fn ensure_queries_and_read_your_writes() {
     // The old symbol name still exists as a reference in lib.py; gamma must not.
     let refs = expect_ok(&root, &["refs", "alpha"]);
     assert!(refs.contains("src/lib.py:2"), "refs: {refs}");
-    assert!(refs.contains("name-match"), "refs must label its precision: {refs}");
+    assert!(
+        refs.contains("name-match"),
+        "refs must label its precision: {refs}"
+    );
     let impact = expect_ok(&root, &["impact", "alpha"]);
     assert!(impact.contains("src/lib.py: 1 refs"), "impact: {impact}");
 
@@ -107,7 +121,11 @@ fn ensure_queries_and_read_your_writes() {
     assert_eq!(v["files"], 1);
 
     // Watcher keeps fresh without any query in between: change, wait, then status.
-    fs::write(root.join("src/watched.ts"), "export function watched() { return 1; }\n").unwrap();
+    fs::write(
+        root.join("src/watched.ts"),
+        "export function watched() { return 1; }\n",
+    )
+    .unwrap();
     let mut seen = false;
     for _ in 0..40 {
         std::thread::sleep(Duration::from_millis(100));
@@ -122,10 +140,16 @@ fn ensure_queries_and_read_your_writes() {
 
     let cleaned = expect_ok(&root, &["clean"]);
     assert!(cleaned.contains("cache removed"), "clean: {cleaned}");
-    assert!(!root.join(".ruqam-eye-map").exists(), "cache dir must be gone after clean");
+    assert!(
+        !root.join(".ruqam-eye-map").exists(),
+        "cache dir must be gone after clean"
+    );
     // Cleaning reset the state: the next ensure indexes again from scratch.
     let ensure = expect_ok(&root, &["ensure"]);
-    assert!(ensure.contains("files: 2"), "re-index after clean: {ensure}");
+    assert!(
+        ensure.contains("files: 2"),
+        "re-index after clean: {ensure}"
+    );
     let _ = expect_ok(&root, &["clean"]);
     let _ = fs::remove_dir_all(&root);
 }
@@ -169,14 +193,30 @@ fn mcp_stdio_serves_the_eye_tool() {
     stdin.flush().unwrap();
     let init = next_line();
     assert_eq!(init["result"]["serverInfo"]["name"], "ruqam-eye-map");
-    assert!(init["result"]["instructions"].as_str().unwrap().contains("eye"));
+    assert!(init["result"]["instructions"]
+        .as_str()
+        .unwrap()
+        .contains("eye"));
 
-    writeln!(stdin, "{}", serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"})).unwrap();
-    writeln!(stdin, "{}", serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        serde_json::json!({"jsonrpc": "2.0", "method": "notifications/initialized"})
+    )
+    .unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        serde_json::json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    )
+    .unwrap();
     stdin.flush().unwrap();
     let tools = next_line();
     assert_eq!(tools["result"]["tools"][0]["name"], "eye");
-    assert_eq!(tools["result"]["tools"][0]["inputSchema"]["required"][0], "command");
+    assert_eq!(
+        tools["result"]["tools"][0]["inputSchema"]["required"][0],
+        "command"
+    );
 
     writeln!(
         stdin,
@@ -189,7 +229,10 @@ fn mcp_stdio_serves_the_eye_tool() {
     let text = map["result"]["content"][0]["text"].as_str().unwrap();
     assert!(text.contains("Project:"), "map text: {text}");
     assert_eq!(map["result"]["isError"], false);
-    assert!(root.join(".ruqam-eye-map/eye.used").exists(), "eye call must mark the session");
+    assert!(
+        root.join(".ruqam-eye-map/eye.used").exists(),
+        "eye call must mark the session"
+    );
 
     writeln!(
         stdin,
@@ -210,7 +253,10 @@ fn mcp_stdio_serves_the_eye_tool() {
     .unwrap();
     stdin.flush().unwrap();
     let bad = next_line();
-    assert_eq!(bad["result"]["isError"], true, "bad command must be flagged: {bad}");
+    assert_eq!(
+        bad["result"]["isError"], true,
+        "bad command must be flagged: {bad}"
+    );
 
     writeln!(
         stdin,
@@ -245,7 +291,12 @@ fn guard_blocks_twice_then_fails_open() {
             .stderr(Stdio::null())
             .spawn()
             .expect("spawn guard");
-        child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.as_bytes())
+            .unwrap();
         child.wait().unwrap().code().unwrap_or(0)
     };
     // No `eye` call yet in this session: first two attempts are blocked, the third passes.
@@ -253,7 +304,9 @@ fn guard_blocks_twice_then_fails_open() {
     assert_eq!(run_guard(), 2);
     assert_eq!(run_guard(), 0);
     // Uninteresting tools are never blocked.
-    let other = serde_json::json!({"session_id": sid, "tool_name": "Bash", "cwd": root.to_string_lossy()}).to_string();
+    let other =
+        serde_json::json!({"session_id": sid, "tool_name": "Bash", "cwd": root.to_string_lossy()})
+            .to_string();
     let mut child = Command::new(exe())
         .args(["hook", "guard"])
         .stdin(Stdio::piped())
@@ -261,7 +314,12 @@ fn guard_blocks_twice_then_fails_open() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(other.as_bytes()).unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(other.as_bytes())
+        .unwrap();
     assert_eq!(child.wait().unwrap().code(), Some(0));
 
     // Once a session used `eye`, reads pass immediately.
@@ -278,7 +336,12 @@ fn guard_blocks_twice_then_fails_open() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(input2.as_bytes()).unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input2.as_bytes())
+        .unwrap();
     assert_eq!(child.wait().unwrap().code(), Some(0));
     // Env kill switch.
     let mut child = Command::new(exe())
@@ -289,7 +352,12 @@ fn guard_blocks_twice_then_fails_open() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.as_bytes())
+        .unwrap();
     assert_eq!(child.wait().unwrap().code(), Some(0));
 
     let _ = expect_ok(&root, &["clean"]);
@@ -307,7 +375,14 @@ fn setup_dry_run_writes_nothing_and_yes_applies() {
     fs::write(home.join(".codex/config.toml"), "model = \"x\"\n").unwrap();
 
     let out = Command::new(exe())
-        .args(["--root", project.to_str().unwrap(), "setup", "--project", "--agents", "codex"])
+        .args([
+            "--root",
+            project.to_str().unwrap(),
+            "setup",
+            "--project",
+            "--agents",
+            "codex",
+        ])
         .env("USERPROFILE", &home)
         .env("HOME", &home)
         .output()
@@ -316,26 +391,59 @@ fn setup_dry_run_writes_nothing_and_yes_applies() {
     assert!(out.status.success(), "{stdout}");
     assert!(stdout.contains("rules"), "{stdout}");
     assert!(stdout.contains("--yes"), "{stdout}");
-    assert!(!project.join("AGENTS.md").exists(), "dry plan must not write");
+    assert!(
+        !project.join("AGENTS.md").exists(),
+        "dry plan must not write"
+    );
 
     let out = Command::new(exe())
-        .args(["--root", project.to_str().unwrap(), "setup", "--project", "--agents", "codex", "--yes"])
+        .args([
+            "--root",
+            project.to_str().unwrap(),
+            "setup",
+            "--project",
+            "--agents",
+            "codex",
+            "--yes",
+        ])
         .env("USERPROFILE", &home)
         .env("HOME", &home)
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
     let rules = fs::read_to_string(project.join("AGENTS.md")).unwrap();
     assert!(rules.contains("ruqam-eye-map:start"));
-    assert!(!project.join("AGENTS.md.ruqam-eye-map.bak").exists(), "new file needs no backup");
+    assert!(
+        !project.join("AGENTS.md.ruqam-eye-map.bak").exists(),
+        "new file needs no backup"
+    );
 
     let out = Command::new(exe())
-        .args(["--root", project.to_str().unwrap(), "unsetup", "--project", "--agents", "codex", "--yes"])
+        .args([
+            "--root",
+            project.to_str().unwrap(),
+            "unsetup",
+            "--project",
+            "--agents",
+            "codex",
+            "--yes",
+        ])
         .env("USERPROFILE", &home)
         .env("HOME", &home)
         .output()
         .unwrap();
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
-    assert!(!project.join("AGENTS.md").exists(), "rules-only file is removed by unsetup");
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    assert!(
+        !project.join("AGENTS.md").exists(),
+        "rules-only file is removed by unsetup"
+    );
     let _ = fs::remove_dir_all(&base);
 }

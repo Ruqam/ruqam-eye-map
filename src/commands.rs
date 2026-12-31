@@ -11,8 +11,8 @@ pub const HELP: &str = "ruqam-eye-map commands:
   map [--budget N]           whole-project map (default 6000 bytes)
   outline <file>             symbols with line ranges
   find <name> [--limit N]    symbol search
-  refs <name>                every occurrence of a name (labelled heuristic)
-  impact <name>              refs grouped by file
+  refs <name> [--lsp]        every occurrence of a name, with provenance tiers
+  impact <name> [--lsp]      refs grouped by file, with provenance tiers
   slice <file> --symbol <n>  exact source of one symbol
   slice <file> <a>-<b>       exact source range
   file <file> <a>-<b>        source lines
@@ -21,13 +21,19 @@ pub const HELP: &str = "ruqam-eye-map commands:
   clean                      stop and delete .ruqam-eye-map/
   precision                  what the answers can and cannot prove";
 
-pub const PRECISION: &str = "Precision ladder (ruqam-eye-map v0.1):
-  syntax      EXACT    symbol names, kinds and line ranges from tree-sitter grammars (14 languages + markdown)
-  name-match  CANDIDATE  refs/impact find every whole-word occurrence of a name; it cannot tell a
-                        same-named symbol in another module apart, so verify with `slice` before editing
+pub const PRECISION: &str = "Precision ladder (ruqam-eye-map v0.2):
+  syntax      EXACT       symbol names, kinds and line ranges from tree-sitter grammars (14 languages + markdown)
+  refs tiers  LINKED      [decl] definition site; [same-file] definition exists in the same file;
+                          [import] file imports the defining module (resolved per language: Python,
+                          JS/TS, Rust, Go, C/C++, Java, C#)
+  refs tiers  CANDIDATE   [inferred] single definition site but no import link; [ambiguous] several
+                          definition files and no import link -- these are name-match only, verify
+                          with `slice` before editing
+  --lsp       EXACT       opt-in local language server (RUQAM_EYE_LSP_<LANG>, timeout-bounded, cached
+                          per generation); unavailable servers fall back to the syntax tiers with a note
   not covered dynamic dispatch, reflection, macros, comments and strings are not resolved
-  roadmap     import/type-aware resolution and an optional local language-server tier are planned;
-              answers will carry an explicit provenance tag";
+  roadmap     type-directed binding (import resolution is syntax-level), incremental re-parsing,
+              binary index, hook adapters beyond Claude Code";
 
 pub fn clean(root: &Path) -> String {
     let _ = stop_daemon(root);

@@ -2,6 +2,7 @@
 
 use crate::model::{FileInfo, IndexState, SymbolInfo};
 use crate::proto::{Query, TOOL_VERSION};
+use crate::resolve::{Resolver, Tier};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashSet};
@@ -228,8 +229,10 @@ fn compute_map(root: &Path, state: &IndexState) -> MapParts {
     for fi in state.files.values() {
         *counts.entry(fi.lang.as_str()).or_insert(0) += 1;
     }
-    let mut languages: Vec<(String, usize)> =
-        counts.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
+    let mut languages: Vec<(String, usize)> = counts
+        .into_iter()
+        .map(|(k, v)| (k.to_string(), v))
+        .collect();
     languages.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     languages.truncate(10);
     let root_name = root
@@ -436,6 +439,7 @@ struct RefHit {
     enclosing: Option<String>,
     /// true when this line is the declaration site of a symbol with that exact name
     decl: bool,
+    tier: Tier,
 }
 
 fn scan_refs(root: &Path, state: &IndexState, name: &str) -> Result<Vec<RefHit>, String> {
@@ -444,6 +448,7 @@ fn scan_refs(root: &Path, state: &IndexState, name: &str) -> Result<Vec<RefHit>,
     }
     let pattern = format!(r"\b{}\b", regex::escape(name));
     let re = Regex::new(&pattern).map_err(|e| format!("bad pattern: {e}"))?;
+    let resolver = Resolver::new(state, name);
     let mut hits: Vec<RefHit> = Vec::new();
     for (path, fi) in &state.files {
         let Ok(bytes) = fs::read(root.join(path)) else {
@@ -483,6 +488,7 @@ fn scan_refs(root: &Path, state: &IndexState, name: &str) -> Result<Vec<RefHit>,
                 line,
                 enclosing,
                 decl,
+                tier: resolver.tier_for(path, decl),
             });
         }
     }
@@ -490,7 +496,27 @@ fn scan_refs(root: &Path, state: &IndexState, name: &str) -> Result<Vec<RefHit>,
     Ok(hits)
 }
 
-fn render_refs(root: &Path, state: &IndexState, name: &str, as_json: bool) -> String {
+fn render_refs(root: &Path, state: &IndexState, name: &str, lsp: bool, as_json: bool) -> String {
+    if lsp {
+        match crate::lsp::references(root, state, name) {
+            Ok(hits) => return render_lsp_refs(name, &hits, as_json),
+            Err(e) => {
+                let note =
+                    format!("LSP tier unavailable ({e}); showing syntax-level tiers instead");
+                return render_refs_syntax(root, state, name, as_json, Some(&note));
+            }
+        }
+    }
+    render_refs_syntax(root, state, name, as_json, None)
+}
+
+fn render_refs_syntax(
+    root: &Path,
+    state: &IndexState,
+    name: &str,
+    as_json: bool,
+    note: Option<&str>,
+) -> String {
     let hits = match scan_refs(root, state, name) {
         Ok(h) => h,
         Err(e) => return format!("error: {e}"),
@@ -498,22 +524,45 @@ fn render_refs(root: &Path, state: &IndexState, name: &str, as_json: bool) -> St
     if as_json {
         let arr: Vec<Value> = hits
             .iter()
-            .map(|h| json!({"path": h.file, "line": h.line, "in": h.enclosing, "decl": h.decl}))
+            .map(|h| {
+                json!({
+                    "path": h.file,
+                    "line": h.line,
+                    "in": h.enclosing,
+                    "decl": h.decl,
+                    "tier": h.tier.tag(),
+                })
+            })
             .collect();
-        return serde_json::to_string(&json!({"name": name, "refs": arr})).unwrap_or_default();
+        let mut value = json!({
+            "name": name,
+            "source": "syntax",
+            "refs": arr,
+        });
+        if let Some(note) = note {
+            value["lsp_note"] = json!(note);
+        }
+        return serde_json::to_string(&value).unwrap_or_default();
     }
     let mut out = format!(
-        "References to \"{name}\": {} (name-match heuristic, syntax-level; (decl) marks a definition site)\n",
+        "References to \"{name}\": {} (syntax-level tiers: decl/same-file/import = linked; inferred/ambiguous = name-match only; use --lsp for exact references)\n",
         hits.len()
     );
+    if let Some(note) = note {
+        out.push_str(&format!("note: {note}\n"));
+    }
     for h in hits.iter().take(80) {
         let within = h
             .enclosing
             .as_ref()
             .map(|e| format!("  in {e}"))
             .unwrap_or_default();
-        let decl = if h.decl { "  (decl)" } else { "" };
-        out.push_str(&format!("  {}:{}{decl}{within}\n", h.file, h.line));
+        out.push_str(&format!(
+            "  {}:{}  [{}]{within}\n",
+            h.file,
+            h.line,
+            h.tier.tag()
+        ));
     }
     if hits.len() > 80 {
         out.push_str(&format!(
@@ -524,30 +573,136 @@ fn render_refs(root: &Path, state: &IndexState, name: &str, as_json: bool) -> St
     out
 }
 
-fn render_impact(root: &Path, state: &IndexState, name: &str, as_json: bool) -> String {
+fn render_lsp_refs(name: &str, hits: &[crate::lsp::LspRef], as_json: bool) -> String {
+    if as_json {
+        let arr: Vec<Value> = hits
+            .iter()
+            .map(|h| json!({"path": h.file, "line": h.line, "decl": h.decl, "tier": "lsp"}))
+            .collect();
+        return serde_json::to_string(&json!({
+            "name": name,
+            "source": "lsp",
+            "refs": arr,
+        }))
+        .unwrap_or_default();
+    }
+    let mut out = format!(
+        "References to \"{name}\": {} (language server; exact)\n",
+        hits.len()
+    );
+    for h in hits.iter().take(120) {
+        let decl = if h.decl { "  [decl]" } else { "" };
+        out.push_str(&format!("  {}:{}{decl}\n", h.file, h.line));
+    }
+    if hits.len() > 120 {
+        out.push_str(&format!("  … and {} more\n", hits.len() - 120));
+    }
+    out
+}
+
+fn render_impact(root: &Path, state: &IndexState, name: &str, lsp: bool, as_json: bool) -> String {
+    if lsp {
+        match crate::lsp::references(root, state, name) {
+            Ok(hits) => return render_lsp_impact(name, &hits, as_json),
+            Err(e) => {
+                let note =
+                    format!("LSP tier unavailable ({e}); showing syntax-level tiers instead");
+                return render_impact_syntax(root, state, name, as_json, Some(&note));
+            }
+        }
+    }
+    render_impact_syntax(root, state, name, as_json, None)
+}
+
+fn render_impact_syntax(
+    root: &Path,
+    state: &IndexState,
+    name: &str,
+    as_json: bool,
+    note: Option<&str>,
+) -> String {
     let hits = match scan_refs(root, state, name) {
         Ok(h) => h,
         Err(e) => return format!("error: {e}"),
     };
-    let mut grouped: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    let mut grouped: BTreeMap<String, (Vec<u32>, Tier)> = BTreeMap::new();
     for h in &hits {
+        let entry = grouped
+            .entry(h.file.clone())
+            .or_insert_with(|| (Vec::new(), h.tier));
+        entry.0.push(h.line);
+        if h.tier > entry.1 {
+            entry.1 = h.tier;
+        }
+    }
+    if as_json {
+        let files: Vec<Value> = grouped
+            .iter()
+            .map(|(f, (lines, tier))| {
+                json!({
+                    "path": f,
+                    "count": lines.len(),
+                    "lines": lines,
+                    "tier": tier.tag(),
+                })
+            })
+            .collect();
+        let mut value = json!({
+            "name": name,
+            "source": "syntax",
+            "total_refs": hits.len(),
+            "files": files,
+        });
+        if let Some(note) = note {
+            value["lsp_note"] = json!(note);
+        }
+        return serde_json::to_string(&value).unwrap_or_default();
+    }
+    let total: usize = grouped.values().map(|(v, _)| v.len()).sum();
+    let mut out = format!(
+        "Impact candidates for \"{name}\": {total} refs in {} files (tiers: decl/same-file/import = linked; inferred/ambiguous = name-match only; verify those with `slice` or rerun with --lsp)\n",
+        grouped.len()
+    );
+    if let Some(note) = note {
+        out.push_str(&format!("note: {note}\n"));
+    }
+    for (file, (lines, tier)) in grouped.iter().take(30) {
+        let shown: Vec<String> = lines.iter().take(12).map(|l| format!("L{l}")).collect();
+        let more = if lines.len() > 12 { " …" } else { "" };
+        out.push_str(&format!(
+            "  {file}: {} refs ({}{more}) [{}]\n",
+            lines.len(),
+            shown.join(", "),
+            tier.tag()
+        ));
+    }
+    if grouped.len() > 30 {
+        out.push_str(&format!("  … and {} more files\n", grouped.len() - 30));
+    }
+    out
+}
+
+fn render_lsp_impact(name: &str, hits: &[crate::lsp::LspRef], as_json: bool) -> String {
+    let mut grouped: BTreeMap<String, Vec<u32>> = BTreeMap::new();
+    for h in hits {
         grouped.entry(h.file.clone()).or_default().push(h.line);
     }
     if as_json {
         let files: Vec<Value> = grouped
             .iter()
-            .map(|(f, lines)| json!({"path": f, "count": lines.len(), "lines": lines}))
+            .map(|(f, lines)| json!({"path": f, "count": lines.len(), "lines": lines, "tier": "lsp"}))
             .collect();
         return serde_json::to_string(&json!({
             "name": name,
+            "source": "lsp",
             "total_refs": hits.len(),
             "files": files,
         }))
         .unwrap_or_default();
     }
-    let total: usize = grouped.values().map(|v| v.len()).sum();
     let mut out = format!(
-        "Impact candidates for \"{name}\": {total} refs in {} files (name-match heuristic; verify with `slice` before editing)\n",
+        "Impact for \"{name}\": {} refs in {} files (language server; exact)\n",
+        hits.len(),
         grouped.len()
     );
     for (file, lines) in grouped.iter().take(30) {
@@ -569,12 +724,7 @@ fn render_impact(root: &Path, state: &IndexState, name: &str, as_json: bool) -> 
 // slice / file
 // ---------------------------------------------------------------------------
 
-fn line_range_text(
-    lines: &[String],
-    start: u32,
-    end: u32,
-    cap: usize,
-) -> (String, bool) {
+fn line_range_text(lines: &[String], start: u32, end: u32, cap: usize) -> (String, bool) {
     let mut out = String::new();
     let first = start.max(1) as usize;
     let last = (end as usize).min(lines.len());
@@ -705,7 +855,10 @@ fn render_file_range(
     let start = start.max(1);
     let end = end.min(fi.lines.max(1));
     if start > end {
-        return format!("error: empty range {start}-{end} (file has {} lines)", fi.lines);
+        return format!(
+            "error: empty range {start}-{end} (file has {} lines)",
+            fi.lines
+        );
     }
     let (body, truncated) = line_range_text(&lines, start, end, 600);
     if as_json {
@@ -756,25 +909,17 @@ pub fn render(root: &Path, state: &IndexState, query: &Query, as_json: bool) -> 
         Query::Map { budget } => render_map(root, state, (*budget).clamp(200, 60_000), as_json),
         Query::Outline { file } => render_outline(root, state, file, as_json),
         Query::Find { pattern, limit } => render_find(state, pattern, *limit, as_json),
-        Query::Refs { name } => render_refs(root, state, name, as_json),
+        Query::Refs { name, lsp } => render_refs(root, state, name, *lsp, as_json),
         Query::Slice {
             file,
             symbol,
             start,
             end,
-        } => render_slice(
-            root,
-            state,
-            file,
-            symbol.as_deref(),
-            *start,
-            *end,
-            as_json,
-        ),
+        } => render_slice(root, state, file, symbol.as_deref(), *start, *end, as_json),
         Query::File { file, start, end } => {
             render_file_range(root, state, file, *start, *end, as_json)
         }
-        Query::Impact { name } => render_impact(root, state, name, as_json),
+        Query::Impact { name, lsp } => render_impact(root, state, name, *lsp, as_json),
         Query::Stop => {
             if as_json {
                 json!({"stopped": true}).to_string()
@@ -834,9 +979,22 @@ mod tests {
     #[test]
     fn outline_and_slice_resolve_symbols() {
         let (root, state) = fixture("outline");
-        let outline = render(&root, &state, &Query::Outline { file: "src/main.py".into() }, false);
-        assert!(outline.contains("def") && outline.contains("alpha"), "{outline}");
-        assert!(outline.contains("class") && outline.contains("Box"), "{outline}");
+        let outline = render(
+            &root,
+            &state,
+            &Query::Outline {
+                file: "src/main.py".into(),
+            },
+            false,
+        );
+        assert!(
+            outline.contains("def") && outline.contains("alpha"),
+            "{outline}"
+        );
+        assert!(
+            outline.contains("class") && outline.contains("Box"),
+            "{outline}"
+        );
         assert!(outline.contains("beta"), "{outline}");
         assert!(outline.contains("3-4"), "{outline}");
         let slice = render(
@@ -858,15 +1016,84 @@ mod tests {
     #[test]
     fn find_refs_and_impact() {
         let (root, state) = fixture("refs");
-        let found = render(&root, &state, &Query::Find { pattern: "alpha".into(), limit: None }, false);
+        let found = render(
+            &root,
+            &state,
+            &Query::Find {
+                pattern: "alpha".into(),
+                limit: None,
+            },
+            false,
+        );
         assert!(found.contains("Matches for \"alpha\": 1"), "{found}");
         assert!(found.contains("src/main.py:3"), "{found}");
-        let refs = render(&root, &state, &Query::Refs { name: "alpha".into() }, false);
+        let refs = render(
+            &root,
+            &state,
+            &Query::Refs {
+                name: "alpha".into(),
+                lsp: false,
+            },
+            false,
+        );
         assert!(refs.contains("src/main.py:3"), "{refs}");
         assert!(refs.contains("src/main.py:8"), "{refs}");
         assert!(refs.contains("name-match"), "{refs}");
-        let impact = render(&root, &state, &Query::Impact { name: "alpha".into() }, false);
+        assert!(refs.contains("[decl]"), "{refs}");
+        assert!(refs.contains("[same-file]"), "{refs}");
+        let impact = render(
+            &root,
+            &state,
+            &Query::Impact {
+                name: "alpha".into(),
+                lsp: false,
+            },
+            false,
+        );
         assert!(impact.contains("src/main.py: 2 refs"), "{impact}");
+        assert!(
+            impact.contains("[same-file]") || impact.contains("[decl]"),
+            "{impact}"
+        );
+    }
+
+    #[test]
+    fn lsp_falls_back_with_a_note_and_json_stays_valid() {
+        let (root, state) = fixture("lspfallback");
+        fs::write(root.join("notes.md"), "# Alpha\n\nAlpha is used here.\n").expect("write md");
+        let mut state2 = IndexState::new(root.to_string_lossy().to_string(), "test".into());
+        reconcile(&root, &mut state2);
+        let _ = state;
+        let text = render(
+            &root,
+            &state2,
+            &Query::Refs {
+                name: "Alpha".into(),
+                lsp: true,
+            },
+            false,
+        );
+        assert!(text.contains("note: LSP tier unavailable"), "{text}");
+        assert!(text.contains("[decl]"), "{text}");
+        let json_text = render(
+            &root,
+            &state2,
+            &Query::Refs {
+                name: "Alpha".into(),
+                lsp: true,
+            },
+            true,
+        );
+        let value: Value = serde_json::from_str(&json_text).expect("valid json");
+        assert_eq!(value["source"], "syntax");
+        assert!(
+            value["lsp_note"]
+                .as_str()
+                .unwrap_or("")
+                .contains("LSP tier unavailable"),
+            "{json_text}"
+        );
+        let _ = fs::remove_dir_all(root);
     }
 
     #[test]
@@ -875,12 +1102,32 @@ mod tests {
         for q in [
             Query::Status,
             Query::Map { budget: 4000 },
-            Query::Outline { file: "src/main.py".into() },
-            Query::Find { pattern: "a".into(), limit: None },
-            Query::Refs { name: "alpha".into() },
-            Query::Impact { name: "alpha".into() },
-            Query::Slice { file: "src/main.py".into(), symbol: Some("alpha".into()), start: None, end: None },
-            Query::File { file: "src/main.py".into(), start: 1, end: 4 },
+            Query::Outline {
+                file: "src/main.py".into(),
+            },
+            Query::Find {
+                pattern: "a".into(),
+                limit: None,
+            },
+            Query::Refs {
+                name: "alpha".into(),
+                lsp: false,
+            },
+            Query::Impact {
+                name: "alpha".into(),
+                lsp: false,
+            },
+            Query::Slice {
+                file: "src/main.py".into(),
+                symbol: Some("alpha".into()),
+                start: None,
+                end: None,
+            },
+            Query::File {
+                file: "src/main.py".into(),
+                start: 1,
+                end: 4,
+            },
         ] {
             let out = render(&root, &state, &q, true);
             let parsed: std::result::Result<Value, _> = serde_json::from_str(&out);
@@ -891,7 +1138,14 @@ mod tests {
     #[test]
     fn errors_are_helpful() {
         let (root, state) = fixture("errors");
-        let out = render(&root, &state, &Query::Outline { file: "missing.py".into() }, false);
+        let out = render(
+            &root,
+            &state,
+            &Query::Outline {
+                file: "missing.py".into(),
+            },
+            false,
+        );
         assert!(out.starts_with("error:"), "{out}");
         assert!(out.contains("map"), "{out}");
     }

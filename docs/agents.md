@@ -126,7 +126,8 @@ The rule block:
 
 The `eye` MCP tool (server `ruqam-eye-map`) maps this project. Call `eye` with `"map"` before exploring
 files, then `outline <file>`, `find <name>`, `slice <file> --symbol <name>`, `refs <name>` or
-`impact <name>` for a targeted answer. Query the map instead of guessing.
+`impact <name>` for a targeted answer (add `--lsp` for exact references from a local language server).
+Query the map instead of guessing.
 <!-- ruqam-eye-map:end -->
 ```
 

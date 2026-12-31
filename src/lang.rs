@@ -156,9 +156,21 @@ const EMPTY: LangDef = LangDef {
     import_kinds: &[],
 };
 
-const JSON: LangDef = LangDef { name: "json", defs: &[], import_kinds: &[] };
-const TOML: LangDef = LangDef { name: "toml", defs: &[], import_kinds: &[] };
-const YAML: LangDef = LangDef { name: "yaml", defs: &[], import_kinds: &[] };
+const JSON: LangDef = LangDef {
+    name: "json",
+    defs: &[],
+    import_kinds: &[],
+};
+const TOML: LangDef = LangDef {
+    name: "toml",
+    defs: &[],
+    import_kinds: &[],
+};
+const YAML: LangDef = LangDef {
+    name: "yaml",
+    defs: &[],
+    import_kinds: &[],
+};
 
 /// Detect a supported language from a file path.
 pub fn detect_lang(path: &str) -> Option<&'static str> {
@@ -240,7 +252,10 @@ fn clean_name(raw: &str) -> String {
 }
 
 fn desc_name(node: Node<'_>, src: &str) -> Option<String> {
-    if matches!(node.kind(), "identifier" | "field_identifier" | "type_identifier") {
+    if matches!(
+        node.kind(),
+        "identifier" | "field_identifier" | "type_identifier"
+    ) {
         let t = clean_name(&text_of(node, src));
         if !t.is_empty() {
             return Some(t);
@@ -304,10 +319,12 @@ fn walk(
     for child in node.named_children(&mut cursor) {
         let kind = child.kind();
         if def.import_kinds.contains(&kind) {
+            // Keep the whole import statement on one line (collapsed
+            // whitespace) so multi-line imports stay resolvable.
             let text = text_of(child, src);
-            let first = text.lines().next().unwrap_or("").trim();
-            if !first.is_empty() && imports.len() < 60 {
-                let capped: String = first.chars().take(200).collect();
+            let collapsed: String = text.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !collapsed.is_empty() && imports.len() < 80 {
+                let capped: String = collapsed.chars().take(400).collect();
                 imports.push(capped);
             }
             continue;
@@ -390,7 +407,14 @@ pub fn parse_source(lang: &str, src: &str) -> (Vec<SymbolInfo>, Vec<String>) {
     let mut symbols = Vec::new();
     let mut imports = Vec::new();
     let mut stack = Vec::new();
-    walk(tree.root_node(), src, def, &mut stack, &mut symbols, &mut imports);
+    walk(
+        tree.root_node(),
+        src,
+        def,
+        &mut stack,
+        &mut symbols,
+        &mut imports,
+    );
 
     symbols.sort_by_key(|s| (s.start_line, s.end_line));
     symbols.dedup_by(|a, b| a.name == b.name && a.start_line == b.start_line && a.kind == b.kind);
@@ -436,7 +460,8 @@ mod tests {
 
     #[test]
     fn python_symbols_nested() {
-        let src = "import os\nclass Svc:\n    def run(self):\n        return 1\n\ndef top():\n    pass\n";
+        let src =
+            "import os\nclass Svc:\n    def run(self):\n        return 1\n\ndef top():\n    pass\n";
         let (syms, imports) = parse_source("python", src);
         assert!(syms.iter().any(|s| s.kind == "class" && s.name == "Svc"));
         let run = syms.iter().find(|s| s.name == "run").expect("run");
