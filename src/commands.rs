@@ -1,0 +1,105 @@
+//! Compact command dispatcher shared by the CLI `run` command and the MCP `eye` tool.
+
+use crate::daemon::{canonical_root, ensure_daemon, query_or_start, stop_daemon};
+use crate::index::cache_dir;
+use crate::proto::parse_command;
+use std::path::Path;
+use std::time::Duration;
+
+pub const HELP: &str = "ruqam-eye-map commands:
+  ensure                     start the watcher and index this project
+  map [--budget N]           whole-project map (default 6000 bytes)
+  outline <file>             symbols with line ranges
+  find <name> [--limit N]    symbol search
+  refs <name>                every occurrence of a name (labelled heuristic)
+  impact <name>              refs grouped by file
+  slice <file> --symbol <n>  exact source of one symbol
+  slice <file> <a>-<b>       exact source range
+  file <file> <a>-<b>        source lines
+  status                     daemon and index status
+  stop                       stop the watcher
+  clean                      stop and delete .ruqam-eye-map/
+  precision                  what the answers can and cannot prove";
+
+pub const PRECISION: &str = "Precision ladder (ruqam-eye-map v0.1):
+  syntax      EXACT    symbol names, kinds and line ranges from tree-sitter grammars (14 languages + markdown)
+  name-match  CANDIDATE  refs/impact find every whole-word occurrence of a name; it cannot tell a
+                        same-named symbol in another module apart, so verify with `slice` before editing
+  not covered dynamic dispatch, reflection, macros, comments and strings are not resolved
+  roadmap     import/type-aware resolution and an optional local language-server tier are planned;
+              answers will carry an explicit provenance tag";
+
+pub fn clean(root: &Path) -> String {
+    let _ = stop_daemon(root);
+    let cache = cache_dir(root);
+    if !cache.exists() {
+        return "nothing to clean (no .ruqam-eye-map)".into();
+    }
+    for _ in 0..30 {
+        if std::fs::remove_dir_all(&cache).is_ok() {
+            return "cache removed".into();
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if cache.exists() {
+        format!(
+            "could not remove {} (is the daemon still exiting?)",
+            cache.display()
+        )
+    } else {
+        "cache removed".into()
+    }
+}
+
+/// Run one compact command string against `root_in`. Never panics; failures come back as `error: ...`.
+pub fn execute_compact(root_in: &Path, exe: &Path, command: &str, json: bool) -> String {
+    let cmd = command.trim();
+    if cmd.is_empty() {
+        return HELP.to_string();
+    }
+    let head = cmd.split_whitespace().next().unwrap_or("");
+    match head {
+        "help" | "?" => return HELP.to_string(),
+        "precision" => return PRECISION.to_string(),
+        "ensure" => {
+            let root = match canonical_root(root_in) {
+                Ok(r) => r,
+                Err(e) => return format!("error: {e}"),
+            };
+            return match ensure_daemon(&root, exe, true) {
+                Ok(t) => t,
+                Err(e) => format!("error: {e}"),
+            };
+        }
+        "clean" => {
+            let root = match canonical_root(root_in) {
+                Ok(r) => r,
+                Err(e) => return format!("error: {e}"),
+            };
+            return clean(&root);
+        }
+        "stop" => {
+            let root = match canonical_root(root_in) {
+                Ok(r) => r,
+                Err(e) => return format!("error: {e}"),
+            };
+            return match stop_daemon(&root) {
+                Ok(t) => t,
+                Err(e) => format!("error: {e}"),
+            };
+        }
+        _ => {}
+    }
+    let query = match parse_command(cmd) {
+        Ok(q) => q,
+        Err(e) => return format!("error: {e}"),
+    };
+    let root = match canonical_root(root_in) {
+        Ok(r) => r,
+        Err(e) => return format!("error: {e}"),
+    };
+    match query_or_start(&root, exe, &query, json) {
+        Ok(t) => t,
+        Err(e) => format!("error: {e}"),
+    }
+}
