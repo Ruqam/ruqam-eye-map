@@ -10,42 +10,48 @@ permissions:
 
 jobs:
   build:
-    name: ${{ matrix.target }}
+    name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
-            target: x86_64-unknown-linux-gnu
-          - os: windows-latest
-            target: x86_64-pc-windows-msvc
-          - os: macos-latest
-            target: x86_64-apple-darwin
-          - os: macos-latest
-            target: aarch64-apple-darwin
+          - name: linux-x64
+            os: ubuntu-latest
+            targets: x86_64-unknown-linux-gnu
+          - name: windows-x64
+            os: windows-latest
+            targets: x86_64-pc-windows-msvc
+          - name: macos
+            os: macos-latest
+            targets: x86_64-apple-darwin aarch64-apple-darwin
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
-      - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }}
-      - name: Package (unix)
+      - name: Add targets
+        run: rustup target add ${{ matrix.targets }}
+      - name: Build and package (unix)
         if: runner.os != 'Windows'
         shell: bash
         run: |
           set -euo pipefail
-          cd "target/${{ matrix.target }}/release"
-          tar -czf "$GITHUB_WORKSPACE/ruqam-eye-map-${{ matrix.target }}.tar.gz" ruqam-eye-map
-      - name: Package (windows)
+          for target in ${{ matrix.targets }}; do
+            cargo build --release --locked --target "$target"
+            tar -czf "ruqam-eye-map-$target.tar.gz" -C "target/$target/release" ruqam-eye-map
+          done
+      - name: Build and package (windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path "target/${{ matrix.target }}/release/ruqam-eye-map.exe" -DestinationPath "ruqam-eye-map-${{ matrix.target }}.zip"
-      - name: Upload to release
-        uses: softprops/action-gh-release@v2
+          cargo build --release --locked --target x86_64-pc-windows-msvc
+          Compress-Archive -Path "target/x86_64-pc-windows-msvc/release/ruqam-eye-map.exe" -DestinationPath "ruqam-eye-map-x86_64-pc-windows-msvc.zip"
+      - name: Upload to release (unix)
+        if: runner.os != 'Windows'
+        uses: softprops/action-gh-release@v3
         with:
-          files: |
-            ruqam-eye-map-${{ matrix.target }}.tar.gz
-            ruqam-eye-map-${{ matrix.target }}.zip
+          files: ruqam-eye-map-*.tar.gz
+      - name: Upload to release (windows)
+        if: runner.os == 'Windows'
+        uses: softprops/action-gh-release@v3
+        with:
+          files: ruqam-eye-map-x86_64-pc-windows-msvc.zip

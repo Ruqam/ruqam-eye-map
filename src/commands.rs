@@ -35,11 +35,23 @@ pub fn clean(root: &Path) -> String {
     if !cache.exists() {
         return "nothing to clean (no .ruqam-eye-map)".into();
     }
-    for _ in 0..30 {
-        if std::fs::remove_dir_all(&cache).is_ok() {
+    // The daemon writes its final snapshot just before exiting, and on Unix an
+    // unlink succeeds even while a process still has the files open. Wait until
+    // its cleanup guard has removed daemon.json, otherwise that last write can
+    // recreate the directory right after we delete it.
+    let info = crate::index::daemon_json_path(root);
+    for _ in 0..100 {
+        if !info.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    for _ in 0..60 {
+        if !cache.exists() {
             return "cache removed".into();
         }
-        std::thread::sleep(Duration::from_millis(100));
+        let _ = std::fs::remove_dir_all(&cache);
+        std::thread::sleep(Duration::from_millis(50));
     }
     if cache.exists() {
         format!(
