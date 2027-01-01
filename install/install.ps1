@@ -6,7 +6,7 @@
   powershell -ExecutionPolicy Bypass -File install.ps1 -Repo owner/name -Version v0.2.0
 #>
 param(
-    [string]$Repo = "hamode2020/ruqam-eye-map",
+    [string]$Repo = "Ruqam/ruqam-eye-map",
     [string]$Version = "latest",
     [string]$InstallDir = (Join-Path $HOME ".local\bin")
 )

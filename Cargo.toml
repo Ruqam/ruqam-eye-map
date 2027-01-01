@@ -8,7 +8,7 @@ authors = [
     "Ruqam Software Solutions Company",
 ]
 description = "The project eye for AI coding agents: a persistent, always-fresh code map served from a zero-token background daemon."
-repository = "https://github.com/hamode2020/ruqam-eye-map"
+repository = "https://github.com/Ruqam/ruqam-eye-map"
 default-run = "ruqam-eye-map"
 
 [[bin]]

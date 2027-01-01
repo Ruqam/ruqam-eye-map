@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hamode2020/ruqam-eye-map/releases/latest"><img src="https://img.shields.io/github/v/release/hamode2020/ruqam-eye-map?style=flat-square&color=22d3ee" alt="Latest release"></a>
+  <a href="https://github.com/Ruqam/ruqam-eye-map/releases/latest"><img src="https://img.shields.io/github/v/release/Ruqam/ruqam-eye-map?style=flat-square&color=22d3ee" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34d399?style=flat-square" alt="MIT license"></a>
   <img src="https://img.shields.io/badge/rust-1.99%2B-orange?style=flat-square" alt="Rust 1.99+">
   <img src="https://img.shields.io/badge/protocol-MCP-0ea5e9?style=flat-square" alt="Model Context Protocol">
@@ -82,7 +82,7 @@ ruqam-eye-map refs parse_cfg --lsp      # optional: exact references from a loca
 ### Install
 
 Prebuilt binaries are attached to
-[GitHub Releases](https://github.com/hamode2020/ruqam-eye-map/releases/latest):
+[GitHub Releases](https://github.com/Ruqam/ruqam-eye-map/releases/latest):
 Windows x64, Linux x64, and macOS (Intel and Apple Silicon).
 
 From a clone of this repository:
@@ -104,7 +104,7 @@ variables; `install.ps1` accepts `-Repo` and `-Version`.
 **From source** (needs a current stable Rust toolchain; tested with 1.99):
 
 ```bash
-cargo install --path .          # or: cargo install --git https://github.com/hamode2020/ruqam-eye-map
+cargo install --path .          # or: cargo install --git https://github.com/Ruqam/ruqam-eye-map
 # or build a single binary:
 cargo build --release           # target/release/ruqam-eye-map(.exe)
 ```

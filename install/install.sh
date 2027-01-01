@@ -3,7 +3,7 @@
 # Usage: REPO=owner/name VERSION=latest sh install.sh
 set -eu
 
-REPO="${REPO:-hamode2020/ruqam-eye-map}"
+REPO="${REPO:-Ruqam/ruqam-eye-map}"
 VERSION="${VERSION:-latest}"
 INSTALL_DIR="${INSTALL_DIR:-$HOME/.local/bin}"
 
