@@ -1,16 +1,45 @@
-# ruqam-eye-map
+<p align="center">
+  <img src="assets/icon.png" alt="ruqam-eye-map icon" width="120" height="120">
+</p>
 
-**The project eye for AI coding agents.** A single Rust binary gives any coding agent (Claude Code,
-Codex, OpenCode, Cursor, Gemini CLI, Windsurf, Cline, Copilot, or any MCP client) a live map of the
-whole project, kept fresh by a background watcher — without spending agent tokens on indexing and
-without binding the tool to any one agent or editor.
+<h1 align="center">ruqam-eye-map</h1>
 
-- One command at project start: `ruqam-eye-map ensure` → the whole project is indexed in the background.
-- A zero-token watcher keeps the map fresh after every add, edit and delete.
-- The cache lives **inside the project** (`.ruqam-eye-map/`), ignored by git, and survives restarts
-  and weeks away, so reopening a project is a warm start with a delta scan.
-- Agents query the map with one MCP tool, `eye`: `map`, `outline`, `find`, `slice`, `refs`, `impact`.
-  Every answer is compact and comes with its precision labelled honestly.
+<p align="center">
+  <strong>The project eye for AI coding agents.</strong><br>
+  A live map of the whole project, kept fresh by a background watcher —<br>
+  without spending a single agent token on indexing.
+</p>
+
+<p align="center">
+  <a href="https://github.com/hamode2020/ruqam-eye-map/releases/latest"><img src="https://img.shields.io/github/v/release/hamode2020/ruqam-eye-map?style=flat-square&color=22d3ee" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34d399?style=flat-square" alt="MIT license"></a>
+  <img src="https://img.shields.io/badge/rust-1.99%2B-orange?style=flat-square" alt="Rust 1.99+">
+  <img src="https://img.shields.io/badge/protocol-MCP-0ea5e9?style=flat-square" alt="Model Context Protocol">
+  <img src="https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux-7c3aed?style=flat-square" alt="Windows, macOS, Linux">
+</p>
+
+<p align="center">
+  <img src="assets/how-it-works.png" alt="How ruqam-eye-map works: an agent calls the eye MCP tool, which talks over loopback to a per-project background daemon that watches files, parses them with tree-sitter, and writes an atomic cache in .ruqam-eye-map/ — answered from a live project map." width="900">
+</p>
+
+One Rust binary gives **any** coding agent — Claude Code, Codex, OpenCode, Cursor, Gemini CLI,
+Windsurf, Cline, Copilot, or any MCP client — a map of the whole project and keeps it fresh in the
+background. No agent-specific plugin, no external service, no index build paid for in tokens.
+
+---
+
+## Why ruqam-eye-map?
+
+- **Zero tokens for indexing.** Parsing happens in a background daemon. The agent only receives the
+  compact answer to the question it actually asked.
+- **Fresh answers, not stale ones.** Every query passes a read-your-writes barrier: an edit made a
+  millisecond ago is already visible. A file watcher keeps the map warm between queries too.
+- **Warm start, inside the project.** The cache lives in `<project>/.ruqam-eye-map/` (ignored by
+  git) and survives restarts and weeks away. Reopening a project is a delta scan, not a re-index.
+- **Honest about precision.** Every reference hit is labelled `[decl]`, `[same-file]`, `[import]`,
+  `[inferred]` or `[ambiguous]` — so you know what is proven by syntax and what is a candidate.
+- **Agent-agnostic by design.** One binary, one `setup` command, eight agent adapters, one MCP tool
+  named `eye`. Nothing in the repo depends on any particular agent vendor.
 
 ## How it works
 
@@ -33,21 +62,6 @@ agent ──MCP stdio──▶ ruqam-eye-map mcp ──TCP 127.0.0.1──▶ ru
   injected into the agent's context automatically; the rule block installed by `setup` is three
   sentences.
 
-## Install
-
-Prebuilt binaries (Windows, macOS, Linux; x64 and arm64) are attached to GitHub Releases.
-
-**From source** (needs a current stable Rust toolchain; tested with 1.99):
-
-```bash
-cargo install --path .          # or: cargo install --git https://github.com/hamode2020/ruqam-eye-map
-# or build a single binary:
-cargo build --release           # target/release/ruqam-eye-map(.exe)
-```
-
-`install/install.ps1` (Windows) and `install/install.sh` (macOS/Linux) download the release binary
-into `~/.local/bin`. They take the repository slug as a parameter (`-Repo owner/name`).
-
 ## Quick start
 
 ```bash
@@ -64,6 +78,36 @@ ruqam-eye-map refs parse_cfg --lsp      # optional: exact references from a loca
 
 `ruqam-eye-map run "map --budget 900"` runs the same compact command strings the MCP tool accepts.
 `--json` gives machine-readable output for every query.
+
+### Install
+
+Prebuilt binaries are attached to
+[GitHub Releases](https://github.com/hamode2020/ruqam-eye-map/releases/latest):
+Windows x64, Linux x64, and macOS (Intel and Apple Silicon).
+
+From a clone of this repository:
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy Bypass -File install\install.ps1
+```
+
+```bash
+# macOS / Linux
+sh install/install.sh
+```
+
+Both scripts download the latest release binary into `~/.local/bin` (override with `-InstallDir`
+on Windows or `INSTALL_DIR=...` on Unix). `install.sh` reads the `REPO` and `VERSION` environment
+variables; `install.ps1` accepts `-Repo` and `-Version`.
+
+**From source** (needs a current stable Rust toolchain; tested with 1.99):
+
+```bash
+cargo install --path .          # or: cargo install --git https://github.com/hamode2020/ruqam-eye-map
+# or build a single binary:
+cargo build --release           # target/release/ruqam-eye-map(.exe)
+```
 
 ### Connect your agent (once per machine)
 
@@ -136,10 +180,10 @@ indexed files:
 - Java: type imports, static imports, wildcard package imports.
 - C#: `using` namespace directives matched to file names or symbol parents.
 
-A hit is `[decl]` at the definition site, `[same-file]` when the file defines that name,
-`[import]` when an import statement of the file resolves to a defining file, and otherwise
-`[inferred]` (one definition file) or `[ambiguous]` (several). The first three are linked by
-syntax; the last two are explicitly name-match candidates and should be verified with `slice`.
+A hit is `[decl]` at the definition site, `[same-file]` when the file defines that name, `[import]`
+when an import statement of the file resolves to a defining file, and otherwise `[inferred]` (one
+definition file) or `[ambiguous]` (several). The first three are linked by syntax; the last two are
+explicitly name-match candidates and should be verified with `slice`.
 
 **Exact tier (`--lsp`).** `refs <name> --lsp` / `impact <name> --lsp` start a local language server
 for the definition's language, open the definition file, ask for `textDocument/references`, and
@@ -197,6 +241,7 @@ src/
   hook.rs      PreToolUse guard (fail-open)
 tests/
   cli_e2e.rs   end-to-end: real daemon, freshness, MCP roundtrip, guard, setup
+assets/        original icon, architecture diagram and support card (see assets/README.md)
 docs/agents.md per-agent configuration and manual snippets
 install/       install.ps1, install.sh
 .github/workflows/release.yml
@@ -217,6 +262,54 @@ cargo build --release
 - Per-agent hook adapters for harnesses beyond Claude Code.
 - Persistent language-server pool (servers are currently started per cached request).
 
+## Support the project
+
+`ruqam-eye-map` is free, MIT-licensed and maintained by
+**Dr Mohammed Almahdi Hussein** at **Ruqam Software Solutions Company**. If it saves you tokens and
+time, the best ways to help are:
+
+- ⭐ **Star the repository** and share it with a developer who uses an AI coding agent.
+- 💬 **Send feedback or ideas** on WhatsApp: [+964 771 984 3264](https://wa.me/9647719843264) —
+  `wa.me/9647719843264`.
+- 💚 **Donate in USDT on the TRC-20 (Tron) network** — works from any country with a crypto wallet
+  or exchange, and can be withdrawn locally in Iraq:
+
+```
+TVUHq6rjJcFwYHos7q7UYKcSeQxSbU6dDz
+```
+
+<p align="center">
+  <img src="assets/contact-donate.png" alt="Support ruqam-eye-map — donate USDT on the TRC-20 (Tron) network to TVUHq6rjJcFwYHos7q7UYKcSeQxSbU6dDz, or WhatsApp +964 771 984 3264" width="900">
+</p>
+
+> ⚠️ Send **only USDT on the TRC-20 (Tron) network** to this address. A transfer on any other
+> network may be lost. Donations are voluntary and non-refundable.
+
+---
+
+## بالعربية
+
+**ruqam-eye-map** أداة مفتوحة المصدر مكتوبة بلغة Rust تمنح أي وكيل برمجة بالذكاء الاصطناعي (Claude
+Code، Codex، OpenCode، Cursor، Gemini CLI وغيرها) خريطة حيّة للمشروع كله، تحدّثها مراقبة ملفات تعمل
+في الخلفية — دون صرف رموز (tokens) على الفهرسة.
+
+- أمر واحد للبدء: `ruqam-eye-map ensure`، ثم يبدأ الوكيل بسؤال أداة `eye` الواحدة: `map`، `outline`،
+  `find`، `slice`، `refs`، `impact`.
+- كل نتيجة مرجع تُصنَّف بصدق: `[decl]`، `[same-file]`، `[import]`، `[inferred]`، `[ambiguous]`، مع
+  طبقة اختيارية `--lsp` لدقة أعلى.
+- الفهرسة تعمل محلياً داخل `.ruqam-eye-map/` في مشروعك ولا يُرسل أي شيء إلى الخارج.
+- التثبيت وربط الوكلاء مشروحان بالأعلى، وكل شيء تحت رخصة MIT.
+
+**الدعم والتواصل:** واتساب [+964 771 984 3264](https://wa.me/9647719843264) — والتبرع بعملة
+**USDT على شبكة TRC-20 (Tron)** إلى العنوان:
+
+```
+TVUHq6rjJcFwYHos7q7UYKcSeQxSbU6dDz
+```
+
+> أرسل **USDT على شبكة TRC-20 فقط**؛ أي شبكة أخرى قد تؤدي إلى فقدان المبلغ. التبرعات طوعية وغير قابلة
+> للاسترداد.
+
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). © Dr Mohammed Almahdi Hussein, Ruqam Software Solutions Company.
