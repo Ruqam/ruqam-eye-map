@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ruqam-eye-map — live code map MCP server for AI coding agents</title>
+  <meta name="description" content="A local MCP server that gives AI coding agents a live code map of the whole project, kept fresh by a zero-token background watcher.">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#060c1a">
+  <link rel="canonical" href="https://ruqam.github.io/ruqam-eye-map/">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="apple-touch-icon" href="assets/icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="ruqam-eye-map">
+  <meta property="og:title" content="ruqam-eye-map — live code map MCP server for AI coding agents">
+  <meta property="og:description" content="A local MCP server that gives AI coding agents a live code map of the whole project, kept fresh by a zero-token background watcher.">
+  <meta property="og:url" content="https://ruqam.github.io/ruqam-eye-map/">
+  <meta property="og:image" content="https://ruqam.github.io/ruqam-eye-map/assets/social-preview.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="ruqam-eye-map — a live code map for AI coding agents">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="ruqam-eye-map — live code map MCP server for AI coding agents">
+  <meta name="twitter:description" content="A local MCP server that gives AI coding agents a live code map of the whole project, kept fresh by a zero-token background watcher.">
+  <meta name="twitter:image" content="https://ruqam.github.io/ruqam-eye-map/assets/social-preview.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "ruqam-eye-map",
+    "alternateName": "eye — project eye MCP tool",
+    "description": "The project eye for AI coding agents: a live code map MCP server served by a zero-token background watcher.",
+    "url": "https://ruqam.github.io/ruqam-eye-map/",
+    "codeRepository": "https://github.com/Ruqam/ruqam-eye-map",
+    "downloadUrl": "https://github.com/Ruqam/ruqam-eye-map/releases/latest",
+    "license": "https://github.com/Ruqam/ruqam-eye-map/blob/main/LICENSE",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "Windows, macOS, Linux",
+    "programmingLanguage": "Rust",
+    "softwareVersion": "0.2.0",
+    "image": "https://ruqam.github.io/ruqam-eye-map/assets/icon.png",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "author": { "@type": "Organization", "name": "Ruqam Software Solutions Company" }
+  }
+  </script>
+  <style>
+    :root {
+      --bg: #060c1a;
+      --panel: #0d192f;
+      --panel-2: #0a1428;
+      --border: #1e3a5f;
+      --text: #e6f1ff;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --cyan: #22d3ee;
+      --emerald: #34d399;
+      --sky: #7dd3fc;
+      --amber: #fbbf24;
+      --whatsapp: #25d366;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(900px 500px at 15% -5%, rgba(8, 145, 178, 0.22), transparent 60%),
+        radial-gradient(800px 500px at 95% 10%, rgba(16, 185, 129, 0.16), transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: var(--sky); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    a:focus-visible, summary:focus-visible { outline: 2px solid var(--cyan); outline-offset: 3px; border-radius: 6px; }
+    img { max-width: 100%; height: auto; display: block; }
+    code, pre { font-family: ui-monospace, "Cascadia Code", Consolas, "Liberation Mono", monospace; }
+    .skip { position: absolute; left: -9999px; top: 0; background: var(--cyan); color: #04121f; padding: 8px 12px; z-index: 10; }
+    .skip:focus { left: 12px; top: 12px; }
+    .wrap { width: 100%; max-width: 1080px; margin: 0 auto; padding: 0 24px; }
+
+    header.site {
+      position: sticky; top: 0; z-index: 5;
+      background: rgba(6, 12, 26, 0.86);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid rgba(30, 58, 95, 0.7);
+    }
+    .nav { display: flex; align-items: center; gap: 18px; min-height: 62px; flex-wrap: wrap; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); letter-spacing: 0.2px; }
+    .brand img { width: 32px; height: 32px; border-radius: 8px; }
+    .brand:hover { text-decoration: none; }
+    .nav-links { margin-left: auto; display: flex; align-items: center; gap: 18px; flex-wrap: wrap; font-size: 14px; }
+    .nav-links a { color: var(--muted); }
+    .nav-links a:hover { color: var(--text); text-decoration: none; }
+
+    main { display: block; }
+    section { padding: 46px 0 8px; }
+    h1 { font-size: clamp(2.2rem, 5vw, 3.2rem); line-height: 1.12; margin: 12px 0 6px; letter-spacing: -0.5px; }
+    h2 { font-size: clamp(1.5rem, 3vw, 2rem); line-height: 1.25; margin: 0 0 10px; letter-spacing: -0.2px; }
+    h3 { font-size: 1.05rem; margin: 0 0 8px; }
+    p { margin: 0 0 14px; }
+    .muted { color: var(--muted); }
+    .section-lead { color: var(--muted); max-width: 740px; margin-bottom: 22px; }
+
+    .hero { text-align: center; padding-top: 52px; }
+    .hero-icon { width: 104px; height: 104px; margin: 0 auto 14px; border-radius: 24px; box-shadow: 0 18px 50px rgba(8, 145, 178, 0.35); }
+    .hero .tagline { font-size: 1.2rem; color: var(--text); margin: 0 0 12px; font-weight: 600; }
+    .hero .lead { max-width: 760px; margin: 0 auto 24px; color: var(--muted); font-size: 1.05rem; }
+    .hero .lead strong { color: var(--text); }
+    .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .btn {
+      display: inline-block; padding: 10px 20px; border-radius: 999px;
+      border: 1px solid var(--border); color: var(--text); font-weight: 600; font-size: 0.95rem;
+      background: rgba(13, 25, 47, 0.9);
+    }
+    .btn:hover { border-color: var(--cyan); text-decoration: none; }
+    .btn-primary { background: linear-gradient(135deg, #0891b2, #10b981); border-color: transparent; color: #03131b; }
+    .btn-primary:hover { filter: brightness(1.08); border-color: transparent; }
+    .hero .meta { color: var(--dim); font-size: 0.9rem; margin-bottom: 30px; }
+    .hero-figure { margin: 0; border: 1px solid var(--border); border-radius: 18px; overflow: hidden; background: var(--panel-2); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45); }
+
+    .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+    .card {
+      background: linear-gradient(160deg, rgba(15, 30, 56, 0.95), rgba(9, 19, 38, 0.95));
+      border: 1px solid var(--border); border-radius: 16px; padding: 18px 18px 14px;
+    }
+    .card h3 { color: var(--text); }
+    .card p { color: var(--muted); font-size: 0.93rem; margin: 0; }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 8px; vertical-align: middle; }
+
+    pre {
+      background: #040b18; border: 1px solid var(--border); border-radius: 12px;
+      padding: 14px 16px; overflow-x: auto; font-size: 0.88rem; line-height: 1.55; margin: 0 0 16px;
+      color: #cfe8ff;
+    }
+    p code, li code, td code, summary code {
+      background: rgba(8, 47, 73, 0.7); border: 1px solid rgba(30, 58, 95, 0.8);
+      border-radius: 6px; padding: 1px 5px; font-size: 0.88em; color: #cffafe;
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+
+    .table-wrap { overflow-x: auto; margin-bottom: 16px; border: 1px solid var(--border); border-radius: 12px; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid rgba(30, 58, 95, 0.65); vertical-align: top; }
+    th { background: rgba(13, 25, 47, 0.95); color: var(--text); font-weight: 600; white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    td { color: var(--muted); }
+    td code { white-space: nowrap; }
+
+    ul { padding-left: 20px; margin: 0 0 16px; color: var(--muted); }
+    li { margin-bottom: 8px; }
+    li strong { color: var(--text); }
+
+    details { border: 1px solid var(--border); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; background: rgba(13, 25, 47, 0.55); }
+    summary { cursor: pointer; font-weight: 600; color: var(--text); }
+    details p { margin: 10px 0 0; color: var(--muted); }
+
+    .support { background: rgba(13, 25, 47, 0.55); border: 1px solid var(--border); border-radius: 18px; padding: 26px; margin-top: 18px; }
+    .support .warn { color: var(--amber); font-size: 0.9rem; }
+    .support img { border-radius: 14px; border: 1px solid var(--border); margin-top: 10px; }
+
+    footer.site { margin-top: 56px; border-top: 1px solid rgba(30, 58, 95, 0.7); padding: 26px 0 40px; color: var(--dim); font-size: 0.9rem; }
+    footer.site .foot-links { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 10px; }
+    footer.site a { color: var(--muted); }
+
+    @media (max-width: 900px) {
+      .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      section { padding-top: 36px; }
+      .cards, .grid-2 { grid-template-columns: 1fr; }
+      .nav-links { gap: 12px; font-size: 13px; }
+      .support { padding: 18px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+
+  <header class="site">
+    <div class="wrap nav">
+      <a class="brand" href="./">
+        <img src="assets/icon.png" alt="" width="32" height="32">
+        <span>ruqam-eye-map</span>
+      </a>
+      <nav class="nav-links" aria-label="Page sections">
+        <a href="#features">Features</a>
+        <a href="#install">Install</a>
+        <a href="#eye">The eye tool</a>
+        <a href="#precision">Precision</a>
+        <a href="#faq">FAQ</a>
+        <a href="#support">Support</a>
+        <a href="https://github.com/Ruqam/ruqam-eye-map">GitHub ↗</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <div class="wrap">
+      <section class="hero" aria-labelledby="hero-title">
+        <img class="hero-icon" src="assets/icon.png" alt="ruqam-eye-map icon: an eye with a code-map network as its iris" width="104" height="104">
+        <h1 id="hero-title">ruqam-eye-map</h1>
+        <p class="tagline">The project eye for AI coding agents.</p>
+        <p class="lead">A live <strong>code map MCP server</strong> for Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Windsurf, Cline, Copilot — or any MCP client. One Rust binary, kept fresh by a zero-token background watcher.</p>
+        <div class="cta">
+          <a class="btn btn-primary" href="https://github.com/Ruqam/ruqam-eye-map">View on GitHub</a>
+          <a class="btn" href="#install">Install</a>
+          <a class="btn" href="https://github.com/Ruqam/ruqam-eye-map/releases/latest">Download v0.2.0</a>
+        </div>
+        <p class="meta">MIT license · Rust 1.99+ · Windows, macOS, Linux · MCP server, local only</p>
+        <figure class="hero-figure">
+          <img src="assets/how-it-works.png" width="1600" height="900" alt="How ruqam-eye-map works: an agent calls the eye MCP tool, which talks over loopback to a per-project background daemon that watches files, parses them with tree-sitter, and writes an atomic cache in .ruqam-eye-map/ — answered from a live project map.">
+        </figure>
+      </section>
+
+      <section id="features" aria-labelledby="features-title">
+        <h2 id="features-title">Why ruqam-eye-map</h2>
+        <p class="section-lead">No agent-specific plugin, no external service, no index build paid for in tokens.</p>
+        <div class="cards">
+          <article class="card">
+            <h3><span class="dot" style="background: var(--cyan)"></span>Zero tokens for indexing</h3>
+            <p>Parsing happens in a background daemon. The agent only receives the compact answer to the question it actually asked.</p>
+          </article>
+          <article class="card">
+            <h3><span class="dot" style="background: var(--emerald)"></span>Fresh answers, not stale ones</h3>
+            <p>Every query passes a read-your-writes barrier, so an edit made a millisecond ago is already visible. A watcher keeps the map warm between queries.</p>
+          </article>
+          <article class="card">
+            <h3><span class="dot" style="background: var(--sky)"></span>Warm start inside the project</h3>
+            <p>The cache lives in <code>.ruqam-eye-map/</code>, ignored by git and kept across restarts. Reopening a project is a delta scan, not a re-index.</p>
+          </article>
+          <article class="card">
+            <h3><span class="dot" style="background: var(--amber)"></span>Honest about precision</h3>
+            <p>Every reference hit is labelled <code>[decl]</code>, <code>[same-file]</code>, <code>[import]</code>, <code>[inferred]</code> or <code>[ambiguous]</code>, so you know what syntax proves and what is only a candidate.</p>
+          </article>
+        </div>
+      </section>
+
+      <section id="install" aria-labelledby="install-title">
+        <h2 id="install-title">Install and connect your agent</h2>
+        <p class="section-lead">Prebuilt binaries for Windows x64, Linux x64, and macOS (Intel and Apple Silicon) are on <a href="https://github.com/Ruqam/ruqam-eye-map/releases/latest">GitHub Releases</a>. The install scripts download the latest release into <code>~/.local/bin</code>.</p>
+        <div class="grid-2">
+          <div>
+            <h3>Windows (from a clone)</h3>
+            <pre><code>powershell -ExecutionPolicy Bypass -File install\install.ps1</code></pre>
+          </div>
+          <div>
+            <h3>macOS / Linux (from a clone)</h3>
+            <pre><code>sh install/install.sh</code></pre>
+          </div>
+        </div>
+        <p class="muted">Or build and install with Cargo (Rust 1.99+):</p>
+        <pre><code>cargo install --git https://github.com/Ruqam/ruqam-eye-map</code></pre>
+
+        <h3>Connect your agent (once per machine)</h3>
+        <pre><code>ruqam-eye-map setup --yes             # registers the MCP server + a short rule block
+ruqam-eye-map setup --yes --hooks     # plus the optional Claude Code PreToolUse guard
+ruqam-eye-map setup --project --yes   # project-local config instead of user-level</code></pre>
+        <p class="muted"><code>setup</code> auto-detects Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Windsurf, Cline and VS Code / Copilot. Without <code>--yes</code> it only prints the plan. Per-agent paths and manual snippets are in <a href="https://github.com/Ruqam/ruqam-eye-map/blob/main/docs/agents.md">docs/agents.md</a>.</p>
+
+        <h3>First run in a project</h3>
+        <pre><code>cd my-project
+ruqam-eye-map ensure           # starts the watcher for this project
+ruqam-eye-map map              # whole-project map (6 KB budget by default, ~1500 tokens)
+ruqam-eye-map outline src/main.rs
+ruqam-eye-map find parse_cfg
+ruqam-eye-map slice src/main.rs --symbol parse_cfg
+ruqam-eye-map refs parse_cfg            # tiers: [decl] [same-file] [import] [inferred] [ambiguous]
+ruqam-eye-map impact parse_cfg
+ruqam-eye-map refs parse_cfg --lsp      # optional: exact references from a local language server</code></pre>
+        <p class="muted"><code>--json</code> gives machine-readable output for every query, and <code>ruqam-eye-map run "map --budget 900"</code> runs the same compact command strings the MCP tool accepts.</p>
+      </section>
+
+      <section id="eye" aria-labelledby="eye-title">
+        <h2 id="eye-title">One MCP tool: <code>eye</code></h2>
+        <p class="section-lead">Once the agent is restarted it sees the <code>eye</code> tool. Every answer is compact and comes with its precision labelled honestly.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Call</th><th>What it returns</th></tr></thead>
+            <tbody>
+              <tr><td><code>eye("map")</code></td><td>Project map: languages, commands, tree, symbols</td></tr>
+              <tr><td><code>eye("outline src/app.py")</code></td><td>Symbols with exact line ranges</td></tr>
+              <tr><td><code>eye("find Store")</code></td><td>Symbol search</td></tr>
+              <tr><td><code>eye("slice src/app.py --symbol Store")</code></td><td>Exact source of one symbol</td></tr>
+              <tr><td><code>eye("refs Store")</code></td><td>Every occurrence with a provenance tier</td></tr>
+              <tr><td><code>eye("impact Store")</code></td><td>References grouped by file with tiers</td></tr>
+              <tr><td><code>eye("refs Store --lsp")</code></td><td>Optional exact references from a local language server</td></tr>
+              <tr><td><code>eye("status")</code></td><td>Daemon and index status</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="precision" aria-labelledby="precision-title">
+        <h2 id="precision-title">Precision: honest by design</h2>
+        <p class="section-lead">The tool is honest about the ceiling of syntax-level analysis.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Level</th><th>Tag</th><th>Status in v0.2</th></tr></thead>
+            <tbody>
+              <tr><td>Symbols, kinds, exact line ranges from tree-sitter grammars</td><td>syntax</td><td><strong>exact</strong> — 14 languages + Markdown headings</td></tr>
+              <tr><td>Definition site, same-file uses, import-linked files</td><td>linked</td><td>Implemented — <code>refs</code>/<code>impact</code> tag each hit <code>[decl]</code>, <code>[same-file]</code> or <code>[import]</code></td></tr>
+              <tr><td>Name match with one definition / several definitions and no import link</td><td>candidate</td><td>Implemented — tagged <code>[inferred]</code> / <code>[ambiguous]</code> (name-match only)</td></tr>
+              <tr><td>Optional local language server tier (<code>--lsp</code>)</td><td>lsp</td><td>Implemented — opt-in, timeout-bounded, cached per generation, falls back with a note</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted">A hit is <code>[decl]</code> at the definition site, <code>[same-file]</code> when the file defines that name, <code>[import]</code> when an import statement resolves to a defining file, and otherwise <code>[inferred]</code> (one definition file) or <code>[ambiguous]</code> (several). The first three are linked by syntax; the last two are explicit name-match candidates and should be verified with <code>slice</code>.</p>
+        <p class="muted">Not covered: Luau, shaders, Godot <code>.tscn</code>, Unreal macros; dynamic dispatch, reflection, generated or minified files; files over 1 MB; projects over 20,000 supported files. Import resolution is syntax-level, not a type checker.</p>
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-title">
+        <h2 id="privacy-title">Privacy and footprint</h2>
+        <ul>
+          <li><strong>Local only.</strong> The index lives in <code>&lt;project&gt;/.ruqam-eye-map/</code> (ignored by git via its own <code>.gitignore</code>). Nothing is sent anywhere; the daemon listens on <code>127.0.0.1</code> on an ephemeral port and requires a random per-launch token.</li>
+          <li><strong>Easy to clean up.</strong> <code>ruqam-eye-map clean</code> stops the watcher and removes the cache directory; <code>stop</code> only stops the watcher and keeps the cache for a warm start.</li>
+          <li><strong>Small and quiet.</strong> The release binary is about 19 MB with all 14 tree-sitter grammars compiled in; the cache is roughly 1–5% of the indexed source size. The daemon exits after 30 minutes without queries.</li>
+        </ul>
+      </section>
+
+      <section id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title">FAQ</h2>
+        <details open>
+          <summary>Is ruqam-eye-map an MCP server?</summary>
+          <p>Yes. It is a local stdio MCP server launched as <code>ruqam-eye-map mcp</code>, exposing one tool called <code>eye</code>. <code>ruqam-eye-map setup --yes</code> registers it with every detected agent and adds a three-sentence rule block telling the agent to use it. Nothing is tied to a single editor or agent vendor.</p>
+        </details>
+        <details>
+          <summary>Which coding agents does it work with?</summary>
+          <p>Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Windsurf, Cline and VS Code / Copilot through the bundled adapters — or any MCP client manually. Because it speaks standard MCP over stdio, any tool that can start a local MCP server can use it.</p>
+        </details>
+        <details>
+          <summary>Does indexing spend agent tokens?</summary>
+          <p>No. Parsing runs in the per-project background daemon, and the agent receives only the compact answer to the query it asked. <code>ensure</code> prints a single status line of about 20 tokens, and nothing is injected into the agent's context automatically besides the short rule block.</p>
+        </details>
+        <details>
+          <summary>Does it send my code anywhere?</summary>
+          <p>No. The index stays in <code>&lt;project&gt;/.ruqam-eye-map/</code>, the daemon listens only on <code>127.0.0.1</code> and requires a random per-launch token, and no network service is involved. Your source never leaves the machine.</p>
+        </details>
+        <details>
+          <summary>How accurate are the references?</summary>
+          <p><code>refs</code> and <code>impact</code> label every hit: <code>[decl]</code>, <code>[same-file]</code> and <code>[import]</code> are linked by syntax, while <code>[inferred]</code> and <code>[ambiguous]</code> are name-match candidates to verify with <code>slice</code>. The optional <code>--lsp</code> tier asks a local language server for exact locations, is timeout-bounded and cached per index generation, and falls back with a note when the server is missing. It is not a type checker.</p>
+        </details>
+        <details>
+          <summary>Which languages are supported?</summary>
+          <p>14 tree-sitter languages — Rust, Python, JavaScript and TypeScript (including TSX), Go, Java, C#, C, C++, Lua, Bash, JSON, TOML and YAML — plus Markdown headings. Symbol kinds and exact line ranges come from the tree-sitter grammars.</p>
+        </details>
+        <details>
+          <summary>Is it free?</summary>
+          <p>Yes, MIT licensed. Optional support is available through WhatsApp or USDT on the TRC-20 network; donations are voluntary and non-refundable.</p>
+        </details>
+      </section>
+
+      <section id="support" aria-labelledby="support-title">
+        <h2 id="support-title">Support the project</h2>
+        <p class="section-lead"><code>ruqam-eye-map</code> is free, MIT-licensed and maintained by <strong>Dr Mohammed Almahdi Hussein</strong> at <strong>Ruqam Software Solutions Company</strong>. If it saves you tokens and time, the best ways to help are:</p>
+        <div class="support">
+          <ul>
+            <li><strong>Star the repository</strong> and share it with a developer who uses an AI coding agent: <a href="https://github.com/Ruqam/ruqam-eye-map">github.com/Ruqam/ruqam-eye-map</a></li>
+            <li><strong>Send feedback or ideas</strong> on WhatsApp: <a href="https://wa.me/9647719843264">+964 771 984 3264</a> (<code>wa.me/9647719843264</code>)</li>
+            <li><strong>Donate in USDT on the TRC-20 (Tron) network</strong> — works from any country with a crypto wallet or exchange, and can be withdrawn locally in Iraq: <code>TVUHq6rjJcFwYHos7q7UYKcSeQxSbU6dDz</code></li>
+          </ul>
+          <p class="warn">⚠️ Send only USDT on the TRC-20 (Tron) network to this address. A transfer on any other network may be lost. Donations are voluntary and non-refundable.</p>
+          <img src="assets/contact-donate.png" width="1600" height="900" alt="Support ruqam-eye-map — donate USDT on the TRC-20 (Tron) network to TVUHq6rjJcFwYHos7q7UYKcSeQxSbU6dDz, or WhatsApp +964 771 984 3264" loading="lazy">
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site">
+    <div class="wrap">
+      <div class="foot-links">
+        <a href="https://github.com/Ruqam/ruqam-eye-map">GitHub repository</a>
+        <a href="https://github.com/Ruqam/ruqam-eye-map#readme">README</a>
+        <a href="https://github.com/Ruqam/ruqam-eye-map/blob/main/docs/agents.md">Agent setup guide</a>
+        <a href="https://github.com/Ruqam/ruqam-eye-map/releases/latest">Releases</a>
+        <a href="https://github.com/Ruqam/ruqam-eye-map/blob/main/LICENSE">MIT License</a>
+      </div>
+      <p>© 2027 Dr Mohammed Almahdi Hussein · Ruqam Software Solutions Company. Built as original open-source software; all visuals on this page are original project assets.</p>
+    </div>
+  </footer>
+</body>
+</html>

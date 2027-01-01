@@ -22,9 +22,10 @@
   <img src="assets/how-it-works.png" alt="How ruqam-eye-map works: an agent calls the eye MCP tool, which talks over loopback to a per-project background daemon that watches files, parses them with tree-sitter, and writes an atomic cache in .ruqam-eye-map/ — answered from a live project map." width="900">
 </p>
 
-One Rust binary gives **any** coding agent — Claude Code, Codex, OpenCode, Cursor, Gemini CLI,
-Windsurf, Cline, Copilot, or any MCP client — a map of the whole project and keeps it fresh in the
-background. No agent-specific plugin, no external service, no index build paid for in tokens.
+One Rust binary is a local **MCP server** that gives **any** coding agent — Claude Code, Codex,
+OpenCode, Cursor, Gemini CLI, Windsurf, Cline, Copilot, or any MCP client — a live **code map** of
+the whole project and keeps it fresh in the background. No agent-specific plugin, no external
+service, no index build paid for in tokens.
 
 ---
 
@@ -210,6 +211,40 @@ resolution is syntax-level, not a type checker; type-directed binding stays on t
 - The daemon exits after 30 minutes without queries (override with `RUQAM_EYE_IDLE_SECS`).
 - The release binary is about 19 MB (all 14 tree-sitter grammars are compiled in). The cache is
   roughly 1–5% of the indexed source size.
+
+## FAQ
+
+**Is ruqam-eye-map an MCP server?**
+Yes. It is a local stdio MCP server launched as `ruqam-eye-map mcp`, exposing one tool, `eye`.
+`ruqam-eye-map setup --yes` registers it with every detected agent and adds a three-sentence rule
+block telling the agent to use it. Nothing is tied to a single editor or agent vendor.
+
+**Which coding agents does it work with?**
+Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Windsurf, Cline and VS Code / Copilot through the
+bundled adapters — or any MCP client manually. See [docs/agents.md](docs/agents.md) for per-agent
+paths and snippets.
+
+**Does indexing spend agent tokens?**
+No. Parsing runs in the per-project background daemon, and the agent receives only the compact
+answer to the query it asked. `ensure` prints a single status line (about 20 tokens), and nothing
+is injected into the agent's context automatically besides the short rule block.
+
+**Does it send my code anywhere?**
+No. The index stays in `<project>/.ruqam-eye-map/`, the daemon listens only on `127.0.0.1` and
+requires a random per-launch token, and no network service is involved.
+
+**How accurate are the references?**
+`refs` and `impact` label every hit: `[decl]`, `[same-file]` and `[import]` are linked by syntax,
+while `[inferred]` and `[ambiguous]` are name-match candidates to verify with `slice`. The optional
+`--lsp` tier asks a local language server for exact locations, is timeout-bounded and cached per
+index generation, and falls back with a note. It is not a type checker.
+
+**Which languages are supported?**
+14 tree-sitter languages — Rust, Python, JavaScript and TypeScript (including TSX), Go, Java, C#, C,
+C++, Lua, Bash, JSON, TOML and YAML — plus Markdown headings.
+
+**Is it free?**
+Yes, MIT licensed. Optional support is described under [Support the project](#support-the-project).
 
 ## Environment variables
 

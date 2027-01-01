@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ruqam.github.io/ruqam-eye-map/sitemap.xml
